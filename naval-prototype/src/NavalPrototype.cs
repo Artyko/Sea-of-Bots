@@ -108,6 +108,8 @@ public partial class NavalTestWorld : MonoBehaviour
     private float speed;
     private Vector3 motionVelocity;
     private NavalWater ocean;
+    internal Vector3 FleetObserverPosition {get{return ocean!=null?ocean.Focus:Vector3.zero;}}
+    internal bool FleetDetailRequired {get{return binocularHeld;}}
     private NavalHull hull;
     private NavalShipVisuals rig;
     private NavalStructure structure;
@@ -186,7 +188,8 @@ public partial class NavalTestWorld : MonoBehaviour
         water = new GameObject("NavalPrototype_WaveOcean").transform;
         water.SetParent(transform, false); water.position = waterCenter;
         ocean = water.gameObject.AddComponent<NavalWater>();
-        ocean.Initialize();
+        ocean.Initialize(ConvoyMission);
+        ocean.Focus = ViewCamera!=null?ViewCamera.transform.position:startPosition;
         seaMap.SetOcean(ocean);
         ocean.Amplitude = 0.65f;
         boat = new GameObject(NavalSessionSettings.PlayerShip.SteamPowered?"Player"+NavalSessionSettings.PlayerShip.Name.Replace(" ",""):"WoodenBoat").transform;
@@ -228,7 +231,7 @@ public partial class NavalTestWorld : MonoBehaviour
         if(GetComponent<NavalBattleTelemetry>()==null)gameObject.AddComponent<NavalBattleTelemetry>();
         if(ConvoyMission)SpawnConvoy();else ToggleEnemy();
         rough=era==NavalEra.Sail;
-        Debug.Log("[NavalPrototype] v467 "+era+" ships and waves started on native editor map.");
+        Debug.Log("[NavalPrototype] v483 "+era+" ships and waves started on native editor map.");
     }
 
     private Material MakeMaterial(Color color)
@@ -296,7 +299,7 @@ public partial class NavalTestWorld : MonoBehaviour
         if(boat==null||!SimulationActive)return;
         if(ConvoyMission){UpdateConvoyInput();TickConvoy();}
         if(Spectating)UpdateSpectator();else RememberLiveCamera();
-        if(Time.unscaledDeltaTime>.15f&&Time.unscaledTime>=slowFrameLogAt){slowFrameLogAt=Time.unscaledTime+2f;Debug.Log("[NavalPrototype] Long frame v467: milliseconds="+(Time.unscaledDeltaTime*1000f).ToString("F1"));}
+        if(Time.unscaledDeltaTime>.15f&&Time.unscaledTime>=slowFrameLogAt){slowFrameLogAt=Time.unscaledTime+2f;Debug.Log("[NavalPrototype] Long frame v483: milliseconds="+(Time.unscaledDeltaTime*1000f).ToString("F1"));}
         UpdateBinoculars();ApplyBinocularZoom();
         UpdateHudInput();
         if(replaceEnemy){replaceEnemy=false;if(enemy==null)ToggleEnemy();}

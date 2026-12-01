@@ -264,6 +264,24 @@ public class NavalHull
     public bool SinkingDanger {get;private set;}
     private float capsizeSeconds,submergedHullSeconds,irrecoverableSeconds;
     public bool SimulationRetired {get;internal set;}
+    private int distantCrewFrame=-1;
+    private bool distantCrew;
+    internal bool DistantCrew
+    {
+        get
+        {
+            int frame=Time.frameCount;
+            if(distantCrewFrame==frame)return distantCrew;
+            distantCrewFrame=frame;
+            var world=NavalTestWorld.Active;
+            distantCrew=false;
+            if(world==null||!world.ConvoyMission||world.FleetDetailRequired||this==world.PlayerHull)return false;
+            Vector3 delta=Root.position-world.FleetObserverPosition;
+            float range=180f+Definition.HullLength*.5f;
+            distantCrew=delta.x*delta.x+delta.z*delta.z>range*range;
+            return distantCrew;
+        }
+    }
     public bool FloodEffectsHidden;
     public bool HasActiveLeaks;
     public readonly List<NavalCannonSupply> CannonSupplies=new List<NavalCannonSupply>();

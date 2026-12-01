@@ -23,7 +23,7 @@ public sealed class NavalMergedBox
     public readonly List<int> Cells=new List<int>();
 }
 // Only identical orthogonal faces and overlapping/touching intervals merge.
-// No positive gap is ever filled, including gaps smaller than float physics tolerances.
+// By default positive gaps never merge. A caller can opt into a bounded tolerance for rounded seams.
 public sealed class NavalBoxMerger
 {
     private sealed class Order:IComparer<NavalMergedBox>
@@ -43,7 +43,7 @@ public sealed class NavalBoxMerger
     private static readonly Order[] orders={new Order(0),new Order(1),new Order(2)};
     private readonly List<NavalMergedBox> pool=new List<NavalMergedBox>();
     private List<NavalMergedBox> working=new List<NavalMergedBox>(),scratch=new List<NavalMergedBox>();
-    public List<NavalMergedBox> Build(List<NavalSolidBox> source,int firstAxis=0)
+    public List<NavalMergedBox> Build(List<NavalSolidBox> source,int firstAxis=0,float seamTolerance=0f)
     {
         working.Clear();scratch.Clear();
         for(int i=0;i<source.Count;i++)
@@ -63,7 +63,7 @@ public sealed class NavalBoxMerger
                 working.Sort(orders[axis]);scratch.Clear();NavalMergedBox current=null;
                 foreach(NavalMergedBox next in working)
                 {
-                    bool join=current!=null&&next.Box.Low(axis)<=current.Box.High(axis);
+                    bool join=current!=null&&next.Box.Low(axis)<=current.Box.High(axis)+seamTolerance;
                     for(int other=0;other<3&&join;other++)if(other!=axis)
                         join=current.Box.Low(other)==next.Box.Low(other)&&current.Box.High(other)==next.Box.High(other);
                     if(join)

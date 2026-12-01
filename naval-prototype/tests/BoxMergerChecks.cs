@@ -77,7 +77,11 @@ class BoxMergerChecks
             input.AddRange(full);for(int axis=0;axis<3;axis++)Compare(full,input,merger.Build(input,axis),random);
         }
         input.Clear();input.Add(Box(0,0,0,0,1,1,1));input.Add(Box(1,1.000001f,0,0,1,1,1));
-        Check(merger.Build(input).Count==2,"even a tiny positive gap must not be bridged");
+        Check(merger.Build(input).Count==2,"even a tiny positive gap must not be bridged by the default mode");
+        Check(merger.Build(input,0,.000002f).Count==1,"convoy weld joins a rounded seam");
+        input.Clear();
+        input.Add(Box(0,0,0,0,1,1,1));input.Add(Box(1,2.000001f,0,0,1,1,1));
+        Check(merger.Build(input,0,.000002f).Count==2,"a destroyed voxel leaves a full opening in the convoy hull");
         input[1]=Box(1,1,0,0,1,1,.5f);Check(merger.Build(input).Count==2,"partial face is not a full box union");
         input[1]=Box(1,1,0,0,1,1,1);List<NavalMergedBox> joined=merger.Build(input);
         Check(joined.Count==1,"full face joins");

@@ -5,7 +5,7 @@ public partial class NavalTestWorld
 {
     public bool ConvoyMission {get;private set;}
     private static bool selectedInterceptorSide;
-    private const float ConvoyFixedStep=1f/40f;
+    private const float ConvoyFixedStep=1f/30f;
     private float savedFixedStep;
     private bool ownsFixedStep;
     private void ApplyConvoyPhysicsStep()

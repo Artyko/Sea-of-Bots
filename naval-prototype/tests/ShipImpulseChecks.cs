@@ -12,6 +12,13 @@ class ShipImpulseChecks
   j=NavalShipImpulseMath.Impulse(4,8,27);
   Check(j/8>j/27,"Smaller hull changes velocity more");
   Check(NavalShipImpulseMath.Impulse(-2,8,27)==0&&NavalShipImpulseMath.Impulse(0,8,27)==0,"Separating or resting hulls receive no extra kick");
+  float dryKick=NavalShipImpulseMath.TorpedoDriftLimit(2000,0,1,false);
+  float floodedKick=NavalShipImpulseMath.TorpedoDriftLimit(2000,1500,1,false);
+  Check(dryKick<=.45f&&floodedKick>0f&&floodedKick<dryKick,"Torpedo drift is capped and weakens with flooding");
+  Check(NavalShipImpulseMath.TorpedoDriftLimit(2000,1500,1,true)<floodedKick*.25f,
+    "A sinking ship cannot receive a full torpedo kick");
+  Check(NavalShipImpulseMath.TorpedoDriftLimit(2000,1500,0,true)==0,
+    "A hull with no remaining attached structure receives no torpedo drift");
   float nx,nz;
   NavalShipImpulseMath.Normal(0,0,0,12.9f,5,0,1,1,out nx,out nz);
   Check(nx>.99&&Math.Abs(nz)<.001,"Glancing side impact uses hull-face normal, not center diagonal");

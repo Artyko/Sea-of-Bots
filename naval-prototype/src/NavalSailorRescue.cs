@@ -74,8 +74,8 @@ public partial class NavalSailorRescue : MonoBehaviour
             // Below-deck sailors outside the shell cannot walk back through the armour.
             // Route them to a boarding ladder even when the wave trough is shallow.
             if(depth<.9f&&!outside)return;
-            bool standing=SupportedOnShip(foot);
-            if(!HeadUnder(world)&&standing&&!outside)return;
+            // Support can prevent rescue only for a surfaced sailor inside the hull footprint.
+            if(!outside&&!HeadUnder(world)&&SupportedOnShip(foot))return;
         }
         worker.BeginRescue();if(boarder!=null)boarder.SuspendForRescue();scanAt=0f;climbing=false;chosen=null;
         if(interior!=null)

@@ -25,6 +25,7 @@ public class NavalWaterSplash : MonoBehaviour
     public static void Create(Transform parent,Vector3 point,NavalWater sea)
     {
         if(float.IsInfinity(point.y)||float.IsNaN(point.y))return;
+        NavalAudio.Play(NavalSound.Splash, point);
         GameObject obj=new GameObject("NavalPrototype_WaterSplash");obj.transform.SetParent(parent,false);
         obj.transform.position=point;obj.transform.rotation=Quaternion.identity;
         NavalWaterSplash splash=obj.AddComponent<NavalWaterSplash>();splash.origin=point;splash.ocean=sea;splash.Build();

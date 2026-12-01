@@ -132,7 +132,7 @@ public class NavalStructure : MonoBehaviour
         Rigidbody body=group.AddComponent<Rigidbody>();
         body.mass=Mathf.Clamp(component.Count*0.4f,0.5f,500f);
         body.linearVelocity=velocity;body.interpolation=RigidbodyInterpolation.Interpolate;
-        body.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
+        body.collisionDetectionMode=CollisionDetectionMode.ContinuousSpeculative;
         debris.Add(group);
         hull.Revision++;
     }
@@ -147,7 +147,7 @@ public class NavalStructure : MonoBehaviour
         }
         if(count==0){Destroy(group);return;}
         Rigidbody body=group.AddComponent<Rigidbody>();body.mass=Mathf.Clamp(count*.4f,.5f,500f);body.linearVelocity=velocity;
-        body.interpolation=RigidbodyInterpolation.Interpolate;body.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
+        body.interpolation=RigidbodyInterpolation.Interpolate;body.collisionDetectionMode=CollisionDetectionMode.ContinuousSpeculative;
         debris.Add(group);hull.Revision++;
     }
     public void Restore()

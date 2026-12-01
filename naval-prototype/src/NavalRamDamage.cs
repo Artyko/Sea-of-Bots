@@ -14,11 +14,23 @@ public class NavalRamDamage : MonoBehaviour
     public Vector3 ContactLocal;
     private readonly NavalShipMomentum momentum=new NavalShipMomentum();
     private float lastImpulse=float.NegativeInfinity;
-    public Vector3 Drift {get{return new Vector3(momentum.DriftX,0f,momentum.DriftZ);}}
+    private Vector3 blastDrift;
+    public Vector3 Drift {get{return new Vector3(momentum.DriftX,0f,momentum.DriftZ)+blastDrift;}}
     public void StepMomentum(float dt,ref float speed)
-    {float response=1f/(1f+Hull.Volume/(BoatDimensions.HoldArea*Hull.AreaScale));momentum.Step(transform.forward.x,transform.forward.z,dt,ref speed,response);}
-    public void ExplosionImpulse(Vector3 deltaVelocity){momentum.Add(deltaVelocity.x,deltaVelocity.z);}
-    public void StopMomentum(){momentum.Stop();}
+    {
+        float response=1f/(1f+Hull.Volume/(BoatDimensions.HoldArea*Hull.AreaScale));
+        momentum.Step(transform.forward.x,transform.forward.z,dt,ref speed,response);
+        blastDrift*=Mathf.Exp(-2.2f*Mathf.Max(0f,dt));
+    }
+    public void TorpedoImpulse(Vector3 direction)
+    {
+        if(Hull.Sunk||Hull.SimulationRetired)return;
+        double dryMass=Hull.Stability.DryDisplacement;
+        float limit=NavalShipImpulseMath.TorpedoDriftLimit(dryMass,Hull.Volume,Hull.Flood.AttachedFraction,Hull.SinkingDanger);
+        direction.y=0f;
+        blastDrift=Vector3.ClampMagnitude(blastDrift+direction.normalized*limit,limit);
+    }
+    public void StopMomentum(){momentum.Stop();blastDrift=Vector3.zero;}
     public void PushContact(NavalRamDamage other)
     {
         if(other==null||Time.time-Mathf.Max(lastImpulse,other.lastImpulse)<.075f)return;

@@ -5,6 +5,19 @@ public static class NavalPhysicsQueries
     private struct SupportMemo {public Vector3 Origin,Direction;public float Distance,Radius;public Transform Ship;public int Frame,Generation;public bool Result;}
     private static readonly SupportMemo[] memo=new SupportMemo[24];private static int cursor,generation;
     public static void Invalidate(){generation++;}
+    private struct DeckPatch {public NavalHull Hull;public int Revision;public BoxCollider Collider;public Vector3 Min,Max;}
+    private static readonly DeckPatch[] deckPatches=new DeckPatch[64];private static int deckPatchCursor;
+    private static void RememberDeckPatch(NavalHull hull,Collider collider){
+        var box=collider as BoxCollider;if(box==null)return;
+        for(int i=0;i<deckPatches.Length;i++)if(deckPatches[i].Hull==hull&&deckPatches[i].Revision==hull.Revision&&deckPatches[i].Collider==box)return;
+        Matrix4x4 matrix=hull.Root.worldToLocalMatrix*box.transform.localToWorldMatrix;
+        Vector3 x=matrix.MultiplyVector(Vector3.right),y=matrix.MultiplyVector(Vector3.up),z=matrix.MultiplyVector(Vector3.forward);
+        // Only axis-aligned fixed deck boxes have an exact rectangular footprint.
+        if(Mathf.Abs(x.y)+Mathf.Abs(x.z)+Mathf.Abs(y.x)+Mathf.Abs(y.z)+Mathf.Abs(z.x)+Mathf.Abs(z.y)>.0001f||y.y<=0)return;
+        Vector3 centre=matrix.MultiplyPoint3x4(box.center),half=box.size*.5f;
+        Vector3 extent=new Vector3(Mathf.Abs(x.x)*half.x,Mathf.Abs(y.y)*half.y,Mathf.Abs(z.z)*half.z);
+        deckPatches[deckPatchCursor]=new DeckPatch{Hull=hull,Revision=hull.Revision,Collider=box,Min=centre-extent,Max=centre+extent};deckPatchCursor=(deckPatchCursor+1)%deckPatches.Length;
+    }
     private struct LocalMemo {public NavalHull Hull;public int X,Y,Z,Revision;}
     private struct MovingMemo {public NavalHull Hull;public int X,Y,Z,DX,DY,DZ,Radius,Distance,Revision;}
     private struct RegisteredHull {public Transform Root;public NavalHull Hull;}
@@ -50,6 +63,13 @@ public static class NavalPhysicsQueries
     {
         stable=false;
         if(hull==null||hull.Root==null)return false;
+        float margin=.002f/hull.WorldScale;
+        for(int i=0;i<deckPatches.Length;i++){
+            var patch=deckPatches[i];
+            if(patch.Hull!=hull||patch.Revision!=hull.Revision||patch.Collider==null||!patch.Collider.enabled)continue;
+            float height=(point.y-patch.Max.y)*hull.WorldScale;
+            if(height>-.249f&&height<.299f&&point.x>patch.Min.x+margin&&point.x<patch.Max.x-margin&&point.z>patch.Min.z+margin&&point.z<patch.Max.z-margin){localHits++;stable=true;return true;}
+        }
         int x=Q(point.x,50f),y=Q(point.y,50f),z=Q(point.z,50f);
         int slot=LocalSlot(hull,x,y,z);LocalMemo cached=localMemo[slot];
         if(cached.Hull==hull&&cached.Revision==hull.Revision&&cached.X==x&&cached.Y==y&&cached.Z==z){localHits++;stable=true;return true;}
@@ -60,6 +80,7 @@ public static class NavalPhysicsQueries
         // Cache only stable positive deck hits. Misses and moving equipment
         // remain live queries; hull damage invalidates via Revision.
         stable=found&&StaticDeckHit(ray,hull);
+        if(stable)RememberDeckPatch(hull,ray.collider);
         if(stable)
         localMemo[slot]=new LocalMemo{Hull=hull,X=x,Y=y,Z=z,Revision=hull.Revision};
         return found;

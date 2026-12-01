@@ -32,7 +32,6 @@ public partial class NavalStations : MonoBehaviour
     private Material wheelAccent;
     private Material shellMaterial;
     private Material impactSpark;
-    private AudioClip sound;
     private readonly NavalStationState state = new NavalStationState();
     private int active { get { return state.Active; } } // 0 helm, 1 port, 2 starboard
     public NavalTorpedoBattery Torpedoes;
@@ -270,15 +269,6 @@ public partial class NavalStations : MonoBehaviour
             hull.AddDecorationBox(boat,black,cleat+new Vector3(0,.42f,-.08f)/hull.WorldScale,new Vector3(.10f,.48f,.10f)/hull.WorldScale,false);
             hull.AddDecorationBox(boat,trim,cleat+new Vector3(0,.66f,-.08f)/hull.WorldScale,new Vector3(.22f,.16f,.16f)/hull.WorldScale,false);
         }
-        sound = AudioClip.Create("NavalCannonBoom", 11025, 1, 22050, false);
-        float[] samples = new float[11025]; System.Random random = new System.Random(14);
-        for (int i = 0; i < samples.Length; i++)
-        {
-            float t = i / 22050f;
-            samples[i] = ((float)random.NextDouble() * 2f - 1f) * Mathf.Exp(-t * 14f) * 0.5f +
-                Mathf.Sin(t * 2f * Mathf.PI * (65f - t * 40f)) * Mathf.Exp(-t * 9f) * 0.45f;
-        }
-        sound.SetData(samples, 0);
         for (int i = 0; i <= GunCount; i++)
         {
             mechanisms[i] = new System.Collections.Generic.List<NavalHullVoxel>();
@@ -427,7 +417,7 @@ public partial class NavalStations : MonoBehaviour
         Collider collider = ball.GetComponent<Collider>(); if(collider!=null){collider.enabled = false; Destroy(collider);}
         ball.GetComponent<Renderer>().sharedMaterial = hull.Definition.RifledWeapons?shellMaterial:iron;
         ball.AddComponent<NavalCannonball>().Initialize(direction * hull.Definition.ProjectileSpeed+FiringPlatformVelocity(), boat, hull, player, ocean, smoke,impactSpark, Time.time + 10f,HostileToPlayer,firingRobot,hull.Definition.ProjectilePower,1f,hull.Definition.RifledWeapons);
-        AudioSource.PlayClipAtPoint(sound, muzzle, 0.7f);
+        NavalAudio.Play(NavalSound.Gun, muzzle);
         NavalShotPuff.Create(transform, muzzle, direction * 2f, flash, 0.07f, 0.38f);
         GameObject muzzleGlow=new GameObject("Naval muzzle flash");muzzleGlow.transform.position=muzzle+direction*.25f;
         Light lamp=muzzleGlow.AddComponent<Light>();lamp.type=LightType.Point;lamp.color=new Color(1f,.72f,.38f);lamp.intensity=.85f;lamp.range=4f;lamp.shadows=LightShadows.None;Destroy(muzzleGlow,.07f);
@@ -470,7 +460,7 @@ public partial class NavalStations : MonoBehaviour
         for(int i=first;i<hull.Voxels.Count;i++){hull.Voxels[i].Armored=true;hull.Voxels[i].Metallic=true;hull.Voxels[i].Flammable=false;}
     }
     private void OnDestroy()
-    { UnregisterShip(); Exit(); if (flash != null) Destroy(flash); if (smoke != null) Destroy(smoke); if (wheelAccent != null) Destroy(wheelAccent); if(shellMaterial!=null)Destroy(shellMaterial);if(impactSpark!=null)Destroy(impactSpark); if (sound != null) Destroy(sound); }
+    { UnregisterShip(); Exit(); if (flash != null) Destroy(flash); if (smoke != null) Destroy(smoke); if (wheelAccent != null) Destroy(wheelAccent); if(shellMaterial!=null)Destroy(shellMaterial);if(impactSpark!=null)Destroy(impactSpark); }
 }
 
 public static class NavalProjectileVisual
@@ -781,6 +771,7 @@ public class NavalCannonball : MonoBehaviour
     }
     private void Burst(Vector3 point,bool metal,Vector3 normal)
     {
+        NavalAudio.Play(metal ? NavalSound.ArmorImpact : NavalSound.HullImpact, point);
         // The projectile also damages native robot body voxels near its impact,
         // including sailors struck beside a deck or cannon. A stable attack ID
         // prevents a body part receiving duplicate hits from several colliders.

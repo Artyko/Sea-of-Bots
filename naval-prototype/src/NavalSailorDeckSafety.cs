@@ -30,7 +30,15 @@ public partial class NavalRepairSailor
             bool near=NavalCrewDeckSafety.Near(previousLocal.x,previousLocal.z,hull.Definition.HullHalfWidth(previousLocal.z),hull.WorldScale,radius);
             bool heightClose=Mathf.Abs(previousLocal.y-feet.y)*hull.WorldScale<.65f;
             if((InsideWalkingDeck(previousLocal)||InsideWalkingDeck(feet)&&near&&heightClose)&&boat.TransformVector(previousLocal-feet).sqrMagnitude<1.44f)
-            {feet=previousLocal;HoldPosition();}
+            {
+                feet=previousLocal;
+                // A small pose carry is a Transform teleport. Retain the slower
+                // controller reset for large corrections and all other anchors.
+                var world=NavalTestWorld.Active;
+                bool smallCarry=world!=null&&world.ConvoyMission&&body!=null&&body.enabled&&
+                    boat.TransformVector(previousLocal-current.MultiplyPoint3x4(robot.transform.position-Vector3.up*footOffset)).sqrMagnitude<.25f;
+                HoldPosition(smallCarry);
+            }
         }
         lastDeckToLocal=current;deckCarryReady=true;
     }

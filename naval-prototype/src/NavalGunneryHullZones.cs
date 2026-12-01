@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 public partial class NavalStations
 {
     private int aimSampleStamp, aimSampleFrame = -1;
@@ -87,14 +87,15 @@ public partial class NavalStations
             }
             else
             {
-                float incidence=victim.ArmorAimIncidenceLocal(cell,view,false);
-                if(incidence<.12f)continue;
+
                 float depth=victim.SampleAimDepth(cell,out world,belowWaterline?-.95f:-.08f,belowWaterline?-.12f:.78f);
                 if(belowWaterline)
                 {
                     if(depth<-.95f||depth>-.12f)continue;
                 }
                 else if(depth<-.08f||depth>.78f)continue;
+                float incidence=victim.ArmorAimIncidenceLocal(cell,view,false);
+                if(incidence<.12f)continue;
                 score=Mathf.Abs(depth-NavalGunneryMath.DesiredHullDepth(belowWaterline))*10f+
                     (world-muzzle).magnitude*.01f+Random.value*.55f+(1f-incidence)*18f;
             }

@@ -390,9 +390,27 @@ public partial class NavalRepairSailor : MonoBehaviour
             if(w.SupportTravelCost(point)+.25f<mine){Vector3 accessible;if(w.FindWorkPoint(hole,out accessible))return true;}
         }return false;
     }
+    private static ulong workPointSearchSequence, activeWorkPointSearch;
+    private ulong cachedWorkPointSearch;
+    private struct WorkPointResult
+    {
+        public bool Found;
+        public Vector3 Point;
+    }
+    private readonly System.Collections.Generic.Dictionary<NavalHullVoxel,WorkPointResult> workPointCache =
+        new System.Collections.Generic.Dictionary<NavalHullVoxel,WorkPointResult>();
+
     private void FindLeak()
     {
         if(!MayAcquireMaintenance()||ProtectedFiringGunner())return;
+        ulong previous = activeWorkPointSearch;
+        activeWorkPointSearch = ++workPointSearchSequence;
+        try { FindLeakCore(); }
+        finally { activeWorkPointSearch = previous; }
+    }
+
+    private void FindLeakCore()
+    {
         feet=boat.InverseTransformPoint(robot.transform.position-Vector3.up*footOffset);
         candidates.Clear();priorities.Clear();NavalHullVoxel selected=null;
         bool otherCannonRepair=false;int otherGunRepairs=0;
@@ -525,6 +543,28 @@ public partial class NavalRepairSailor : MonoBehaviour
     }
     private static readonly float[] destroyerRepairOffsets={0f,-1.2f,1.2f,-2.2f,2.2f};
     private bool FindWorkPoint(NavalHullVoxel hole,out Vector3 point)
+    {
+        using (NavalPerformance.Measure(NavalPerfArea.RepairWorkPoint))
+        {
+            if (activeWorkPointSearch == 0) return ProbeWorkPoint(hole, out point);
+            if (cachedWorkPointSearch != activeWorkPointSearch)
+            {
+                workPointCache.Clear();
+                cachedWorkPointSearch = activeWorkPointSearch;
+            }
+            WorkPointResult result;
+            if (workPointCache.TryGetValue(hole, out result))
+            {
+                point = result.Point;
+                return result.Found;
+            }
+            bool found = ProbeWorkPoint(hole, out point);
+            workPointCache[hole] = new WorkPointResult { Found = found, Point = point };
+            return found;
+        }
+    }
+
+    private bool ProbeWorkPoint(NavalHullVoxel hole,out Vector3 point)
     {
         if(hull.Definition.Destroyer){
             float q=hull.WorldScale;foreach(float floor in new[]{hull.Floor,hull.Definition.WeatherDeck,NavalDestroyerLayout.Foredeck(hull.Definition),hull.Definition.HelmDeck})foreach(float dx in destroyerRepairOffsets)foreach(float dz in destroyerRepairOffsets){
@@ -875,14 +915,14 @@ public partial class NavalRepairSailor : MonoBehaviour
     public bool Navigating {get{return Yielding||route.Count>0||capitalStage==2||capitalStage==4;}}
     private CharacterController Controller()
     {if(cachedController==null&&robot!=null)cachedController=robot.GetComponentInChildren<CharacterController>();return cachedController;}
-    private void HoldPosition()
-    {using(NavalPerformance.Measure(NavalPerfArea.CrewAnchor))ApplyStationPosition();}
+    private void HoldPosition(bool smallDeckCarry=false)
+    {using(NavalPerformance.Measure(NavalPerfArea.CrewAnchor))ApplyStationPosition(smallDeckCarry);}
 
-    private void ApplyStationPosition()
+    private void ApplyStationPosition(bool smallDeckCarry)
     {
         Vector3 wanted=boat.TransformPoint(feet)+Vector3.up*footOffset;
         if((robot.transform.position-wanted).sqrMagnitude>.000001f){
-            CharacterController controller=Controller();bool enabled=controller!=null&&controller.enabled;
+            CharacterController controller=Controller();bool enabled=!smallDeckCarry&&controller!=null&&controller.enabled;
             if(enabled)controller.enabled=false;
             robot.transform.position=wanted;
             if(enabled)controller.enabled=true;

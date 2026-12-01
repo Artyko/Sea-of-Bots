@@ -19,19 +19,19 @@ public class NavalWater : MonoBehaviour
     private readonly List<Vector3> polygon = new List<Vector3>(10);
     private readonly List<Vector3> inside = new List<Vector3>(10);
     private readonly List<Vector3> outside = new List<Vector3>(10);
-    private const int Count = 101;
-    private readonly NavalWaveField waveField=new NavalWaveField(Count);
-    private readonly NavalOceanNormals normalField=new NavalOceanNormals(Count);
-    private readonly float[] heights=new float[Count*Count];
+    private int Count;
+    private NavalWaveField waveField;
+    private NavalOceanNormals normalField;
+    private float[] heights;
     private readonly List<Vector3> surfaceNormals=new List<Vector3>(28000);
     private const float Spacing = 3f;
-    private const float Half = 50f;
+    private float Half {get{return (Count-1)*.5f;}}
     private float nextMeshAt;
     private bool renderedHeightReady;private float renderedOriginX,renderedOriginZ;
     private int nextMeshFrame;
-    private readonly List<int>[] baseRows = new List<int>[Count-1];
-    private readonly bool[] clippedRows = new bool[Count-1];
-    private readonly List<int>[] surfaceRows = new List<int>[Count-1];
+    private List<int>[] baseRows;
+    private bool[] clippedRows;
+    private List<int>[] surfaceRows;
     private List<int> rowScratch = new List<int>(720);
     private List<int> clipOutput;
     private Matrix4x4 waterToClip,clipToWater;
@@ -42,8 +42,16 @@ public class NavalWater : MonoBehaviour
     public float BuildMilliseconds { get; private set; }
     private float simulationTime;
 
-    public void Initialize()
+    public void Initialize(bool convoy)
     {
+        Count = convoy ? 81 : 101;
+        waveField = new NavalWaveField(Count);
+        normalField = new NavalOceanNormals(Count);
+        heights = new float[Count*Count];
+        baseRows = new List<int>[Count-1];
+        clippedRows = new bool[Count-1];
+        surfaceRows = new List<int>[Count-1];
+        gameObject.AddComponent<NavalAudio>().Initialize();
         Shader shader = Shader.Find("Standard");
         if (shader == null) shader = Shader.Find("Legacy Shaders/Transparent/Diffuse");
         if (shader == null) shader = Shader.Find("Unlit/Color");
@@ -73,7 +81,7 @@ public class NavalWater : MonoBehaviour
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = !NavalPerformance.LaptopMode;
         var horizon=new GameObject("Distant ocean");horizon.transform.SetParent(transform,false);
-        distant=horizon.AddComponent<NavalDistantWater>();distant.Initialize(this);
+        distant=horizon.AddComponent<NavalDistantWater>();distant.Initialize(this,Count-1,Half*Spacing);
     }
 
     private Material WaterMaterial(Shader shader, Color color)
@@ -116,6 +124,11 @@ public class NavalWater : MonoBehaviour
     {
         if(ship==null||!PrepareClip(ship))return;
         float originZ=vertices[0].z;
+        float originX=vertices[0].x;
+        float endX=vertices[Count-1].x;
+        if(clipMax.x<originX||clipMin.x>endX)return;
+        int firstColumn=Mathf.Clamp(Mathf.FloorToInt((clipMin.x-originX)/Spacing)-1,0,Count-2);
+        int lastColumn=Mathf.Clamp(Mathf.FloorToInt((clipMax.x-originX)/Spacing),0,Count-2);
         int first=Mathf.Max(0,Mathf.FloorToInt((clipMin.z-originZ)/Spacing)-1);
         int last=Mathf.Min(surfaceRows.Length-1,Mathf.FloorToInt((clipMax.z-originZ)/Spacing));
         for(int row=first;row<=last;row++)
@@ -124,7 +137,18 @@ public class NavalWater : MonoBehaviour
             List<int> input=clipped?surfaceRows[row]:baseRows[row];
             clipOutput=clipped?rowScratch:surfaceRows[row];
             clipOutput.Clear();
-            for(int i=0;i<input.Count;i+=3)AddTriangle(input[i],input[i+1],input[i+2],ship);
+            if(clipped)
+            {
+                for(int i=0;i<input.Count;i+=3)AddTriangle(input[i],input[i+1],input[i+2],ship);
+            }
+            else
+            {
+                // Only untouched rows still have two triangles per grid column.
+                int firstIndex=firstColumn*6,lastIndex=(lastColumn+1)*6;
+                for(int i=0;i<firstIndex;i++)clipOutput.Add(input[i]);
+                for(int i=firstIndex;i<lastIndex;i+=3)AddTriangle(input[i],input[i+1],input[i+2],ship);
+                for(int i=lastIndex;i<input.Count;i++)clipOutput.Add(input[i]);
+            }
             if(clipped){surfaceRows[row]=rowScratch;rowScratch=input;}
             clippedRows[row]=true;
         }
@@ -134,7 +158,7 @@ public class NavalWater : MonoBehaviour
         using(NavalPerformance.Measure(NavalPerfArea.Ocean))
         {
         simulationTime += Mathf.Min(Time.deltaTime, 0.05f);
-        if(distant!=null)distant.Refresh(Focus,simulationTime,Amplitude);
+
         bool laptop=NavalPerformance.LaptopMode;
         if(Time.time<nextMeshAt||laptop&&Time.frameCount<nextMeshFrame)return;
         // Integrated GPUs pay both the CPU mesh upload and the GPU cost of a
@@ -149,6 +173,25 @@ public class NavalWater : MonoBehaviour
         waveField.Prepare(-Half*Spacing+offsetX,-Half*Spacing+offsetZ,Spacing,Amplitude,simulationTime);
         float minY=float.PositiveInfinity,maxY=float.NegativeInfinity;
         float wakeStrength=Mathf.Abs(speed)*.035f;
+        // Project the wake envelope once. Its Gaussian factor rounds to zero
+        // beyond this lateral range in single precision.
+        float wakeHalfWidth=BoatDimensions.HalfWidth+(20f-BoatDimensions.HalfLength)*.4f+11f/1.6f;
+        float wakeMinX,wakeMaxX,wakeMinZ,wakeMaxZ;
+        // Project the horizontal sampling plane using the inverse transform.
+        // On a tilted boat its intersection can extend beyond the projected local envelope.
+        float determinant=toBoat.m00*toBoat.m22-toBoat.m02*toBoat.m20;
+        if(Mathf.Abs(determinant)>.001f)
+        {
+            float extentX=(20f*Mathf.Abs(toBoat.m22)+wakeHalfWidth*Mathf.Abs(toBoat.m02))/Mathf.Abs(determinant)+.01f;
+            float extentZ=(20f*Mathf.Abs(toBoat.m20)+wakeHalfWidth*Mathf.Abs(toBoat.m00))/Mathf.Abs(determinant)+.01f;
+            wakeMinX=boatPosition.x-extentX;wakeMaxX=boatPosition.x+extentX;
+            wakeMinZ=boatPosition.z-extentZ;wakeMaxZ=boatPosition.z+extentZ;
+        }
+        else
+        {
+            wakeMinX=wakeMinZ=float.NegativeInfinity;
+            wakeMaxX=wakeMaxZ=float.PositiveInfinity;
+        }
         for (int z = 0; z < Count; z++)
         {
             float localZ=(z-Half)*Spacing+offsetZ;
@@ -159,7 +202,8 @@ public class NavalWater : MonoBehaviour
                 int i=row+x;
                 float localX=(x-Half)*Spacing+offsetX;
                 float h=waveField.At(x,z);
-                if(wakeStrength>0f)
+                if(wakeStrength>0f&&worldZ>=wakeMinZ&&worldZ<=wakeMaxZ&&
+                   waterPosition.x+localX>=wakeMinX&&waterPosition.x+localX<=wakeMaxX)
                 {
                     Vector3 relative=toBoat.MultiplyPoint3x4(new Vector3(waterPosition.x+localX,boatPosition.y,worldZ));
                     if(relative.z < -BoatDimensions.HalfLength && relative.z > -20f)
@@ -217,8 +261,18 @@ public class NavalWater : MonoBehaviour
         { indices.Add(indices[i + 2] + frontVertices); indices.Add(indices[i + 1] + frontVertices); indices.Add(indices[i] + frontVertices); }
         mesh.Clear(); mesh.SetVertices(clippedVertices); mesh.SetTriangles(indices, 0, false);
         mesh.SetNormals(surfaceNormals);mesh.bounds=surfaceBounds;
+        if(distant!=null)using(NavalPerformance.Measure(NavalPerfArea.DistantOcean))distant.Refresh(Focus,simulationTime,Amplitude);
         buildWatch.Stop();BuildMilliseconds=(float)buildWatch.Elapsed.TotalMilliseconds;
             }
+    }
+
+    internal float EdgeHeight(int gridX,int gridZ){return heights[gridZ*Count+gridX];}
+
+    public Vector3 EdgeNormal(int gridX,int gridZ)
+    {
+        // Reuse the built height gradients at the seam, with no additional wave queries.
+        var n=normalField.At(gridZ*Count+gridX);
+        return new Vector3(n.X,n.Y,n.Z);
     }
 
     private void AddTriangle(int a, int b, int c, Transform boat)

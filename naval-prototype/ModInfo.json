@@ -1,9 +1,9 @@
 ﻿{
   "DisplayName": "Naval Prototype — Boat and Water",
   "UniqueID": "SchoolNavalPrototype",
-  "MainDLLFileName": "NavalPrototype-v467.dll",
+  "MainDLLFileName": "NavalPrototype-v483.dll",
   "Author": "Kirill",
-  "Version": 467,
+  "Version": 483,
   "Description": "Novik playable steam destroyer: three guns, four twin torpedo mounts, twelve crew, independent oil boilers and shafts, watertight closures, steam isolation and torpedo tactics.",
   "ModDependencies": [],
   "Tags": []

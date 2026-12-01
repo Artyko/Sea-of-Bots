@@ -10,4 +10,26 @@ public static class NavalAircraftCrashMath{
   float planar=(float)Math.Sqrt(1-y*y)*speed/flat;
   return new Vector3(x*planar,y*speed,z*planar);
  }
+
+    // A disabled aircraft coasts and curves down. A swept step uses the full
+    // displacement so low frame rates cannot skip the impact.
+    public static Vector3 StartCrash(Vector3 flightVelocity, Vector3 course, Vector3 fallback, float speed)
+    {
+        if (flightVelocity.x * flightVelocity.x + flightVelocity.z * flightVelocity.z > 1f)
+            return flightVelocity;
+        return FlightVelocity(course, fallback, speed);
+    }
+
+    public static Vector3 CrashStep(ref Vector3 velocity, float dt)
+    {
+        const double horizontalDrag = .065;
+        const float gravity = 6.5f;
+        dt = Math.Max(0f, dt);
+        double retention = Math.Exp(-horizontalDrag * dt);
+        float horizontalTime = (float)((1d - retention) / horizontalDrag);
+        var displacement = new Vector3(velocity.x * horizontalTime,
+            velocity.y * dt - .5f * gravity * dt * dt, velocity.z * horizontalTime);
+        velocity = new Vector3(velocity.x * (float)retention, velocity.y - gravity * dt, velocity.z * (float)retention);
+        return displacement;
+    }
 }

@@ -149,7 +149,9 @@ public sealed class NavalAntiAircraft : MonoBehaviour
         float spread=Mathf.Lerp(1.8f,4.8f,Mathf.InverseLerp(100f,540f,range));
         Vector2 jitter=new Vector2(Random.Range(-1f,1f),Random.Range(-1f,1f))*spread;
         Vector3 direction=Quaternion.Euler(jitter.x,jitter.y,0f)*m.Barrel.forward;
-        raid.FireAA(m.Barrel.position+m.Barrel.forward*1.19f,direction);
+        Vector3 muzzle = m.Barrel.position+m.Barrel.forward*1.19f;
+        NavalAudio.Play(NavalSound.Flak, muzzle);
+        raid.FireAA(muzzle,direction);
     }
     public bool TickPlayer(FirstPersonMover player,NavalAirRaid raid,bool allowed)
     {

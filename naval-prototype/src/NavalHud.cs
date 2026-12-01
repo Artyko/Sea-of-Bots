@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 public partial class NavalTestWorld
 {
@@ -151,7 +151,7 @@ public partial class NavalTestWorld
         Matrix4x4 previous=GUI.matrix;
         float scale=NavalHudLayout.Scale(Screen.width,Screen.height);
         GUI.matrix=Matrix4x4.TRS(Vector3.zero,Quaternion.identity,Vector3.one*scale);
-        ShipCard(14f,true);ShipCard(302f,false);
+        ShipCard(14f,true);if(!ConvoyMission)ShipCard(302f,false);
         GUI.Label(new Rect(16f,474f,600f,22f),ShipMenuOpen?"ВЫБОР КОРАБЛЕЙ — F4 закрыть меню":"F4 — выбор кораблей  |  H — список клавиш",hudText);
         float infoY=498f;
         if(showHelp)

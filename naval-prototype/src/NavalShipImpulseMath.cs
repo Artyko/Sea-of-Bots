@@ -2,6 +2,15 @@
 // Horizontal, frictionless contact impulse. Normal points from A toward B.
 public static class NavalShipImpulseMath
 {
+    public static float TorpedoDriftLimit(double dryDisplacement, float floodVolume, float attached, bool sinking)
+    {
+        double mass = Math.Max(1.0, dryDisplacement);
+        double water = Math.Max(0f, floodVolume);
+        double integrity = Math.Max(0.0, Math.Min(1.0, attached));
+        double limit = Math.Min(.45, 900.0 / (mass + water)) * integrity * mass / (mass + water);
+        return (float)(sinking ? limit * .2 : limit);
+    }
+
     public static float Impulse(float closing,float massA,float massB)
     {
         if(closing<=.02f)return 0f;

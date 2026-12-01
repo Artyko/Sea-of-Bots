@@ -9,8 +9,42 @@ public partial class NavalRepairSailor
     private enum RouteResult {Moving,Arrived,Blocked,Fell}
     // All maintenance duties use one movement, arrival and obstruction policy.
     // The caller owns the job-specific response to an obstruction.
+    private static int deferredRouteSteps,executedDistantRouteSteps;
+    internal static string ConsumeDistantRouteStats()
+    {
+        string result="distant_route_deferred="+deferredRouteSteps+" distant_route_executed="+executedDistantRouteSteps;
+        deferredRouteSteps=executedDistantRouteSteps=0;
+        return result;
+    }
+
+    private int distantRouteFrame=-2;
+    private int distantRouteRevision;
+    private Vector3 distantRouteTarget;
+    private float deferredRouteSeconds;
+
     private RouteResult FollowRoute(float dt,float timeout,bool finishAtRepairReach=false)
     {
+        int frame=Time.frameCount;
+        if(route.Count>0&&hull.DistantCrew&&!hull.CombatCritical&&!movingInWater&&
+           !MaintenanceDuty&&!DeliveringAmmo&&!HandlingSails&&cannonPartsStage==0&&plankStage==0&&hopTime<=0f&&Time.time>=recoveryDashUntil&&!escapePending&&
+           stairExitWaypoints==0&&ledgeWaypoints==0)
+        {
+            Vector3 target=route[0];
+            if(Mathf.Abs(feet.y-target.y)*hull.WorldScale<.2f&&!NavigationStairs(feet)&&!NavigationStairs(target))
+            {
+                bool sameSegment=distantRouteFrame==frame-1&&distantRouteRevision==hull.Revision&&distantRouteTarget.Equals(target);
+                deferredRouteSeconds=(sameSegment?deferredRouteSeconds:0f)+dt;
+                distantRouteFrame=frame;
+                distantRouteRevision=hull.Revision;
+                distantRouteTarget=target;
+                // Batch small, level walking steps. Apply the accumulated time to the
+                // same controller sweep and progress watchdog when it runs.
+                if(deferredRouteSeconds<.095f){deferredRouteSteps++;return RouteResult.Moving;}
+                executedDistantRouteSteps++;
+                dt=deferredRouteSeconds;
+            }
+        }
+        deferredRouteSeconds=0f;
         using(NavalPerformance.Measure(NavalPerfArea.CrewRoute)){
             float q=hull.WorldScale;
             if(route.Count>0){var target=route[0];if(routeFailures.Blocked(feet.x*q,feet.y*q,feet.z*q,target.x*q,target.y*q,target.z*q,hull.Revision,Time.time)&&!(finishAtRepairReach&&leak!=null&&CanReachLeak())&&!NavigationWalkClear(feet,target))return RouteResult.Blocked;}

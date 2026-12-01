@@ -93,7 +93,8 @@ public partial class NavalStations
         if(Mathf.Abs(Mathf.DeltaAngle(mount.TraverseGoal,goal))>30f){mount.TraverseDirection=0;mount.TraverseRetry=0;}
         mount.TraverseGoal=goal;
         if(Time.time<mount.TraverseRetry)return false;
-        int direction=mount.TraverseDirection!=0?mount.TraverseDirection:error>0?1:-1;
+        int direction=error>0?1:-1;
+        // Prefer the direct arc whenever its next step is clear; reverse only for a real obstruction.
         float remaining=direction>0?Mathf.Repeat(goal-mount.Yaw,360):Mathf.Repeat(mount.Yaw-goal,360);
         float next=mount.Yaw+direction*Mathf.Min(step,remaining);
         if(!CapitalBarrelsClear(mount,next,pitch)){
@@ -144,7 +145,7 @@ public partial class NavalStations
             bool withinSearch=target!=null&&TargetInsideSearchRange(target,targetVelocity,NavalCapitalLayout.Range);
             var t=capitalTurrets[slot];if(t.AccessRequested||Time.time<t.AutoDoorUntil||t.DoorAngle>.1f||!t.Ready||!MainBatterySlotFunctional(slot)||t.Ammo<=0){CapitalState(t,slot,t.AccessRequested||t.DoorAngle>.1f?"crew access":!t.Ready?"no seated operator":t.Ammo<=0?"empty":"damaged or automatic access");continue;}
             float hoist=SteamPlant!=null?SteamPlant.AuxiliaryFactor:1f;t.Reload=Mathf.Max(0,t.Reload-dt*hoist);
-            if(t.Target!=target){t.Target=target;t.AimCell=null;t.SecondShot=0;}
+            if(t.Target!=target){t.Target=target;t.AimCell=null;t.SecondShot=0;t.TraverseDirection=0;t.TraverseRetry=0;}
             bool secondPending=t.SecondShot>0f;
             if(secondPending)t.SecondShot=Mathf.Max(.0001f,t.SecondShot-dt);
             // A second tube can wait briefly for alignment, then yields to the reload cycle.
@@ -171,7 +172,7 @@ public partial class NavalStations
             if(Mathf.Abs(Mathf.DeltaAngle(t.Yaw,yaw))>.6f||Mathf.Abs(t.Pitch-pitch)>.5f)continue;
             if(secondPending)
             {
-                if(t.SecondShot<=.0001f){FireCapitalTube(t,slot,1);t.SecondShot=0;}
+                if(t.SecondShot<=.0001f){FireCapitalTube(t,slot,1);t.SecondShot=0;t.Sequence++;t.AimCell=null;}
                 continue;
             }
             if(t.Reload>0)continue;
@@ -187,7 +188,7 @@ public partial class NavalStations
         GameObject shell=NavalProjectileVisual.CreateRifledShell();shell.name="NavalPrototype_305mmShell";shell.transform.SetParent(NavalTestWorld.Active!=null?NavalTestWorld.Active.transform:null,false);shell.transform.position=muzzle;shell.transform.rotation=Quaternion.LookRotation(direction);shell.transform.localScale=Vector3.one*2.2f;
         var collider=shell.GetComponent<Collider>();if(collider!=null){collider.enabled=false;Destroy(collider);}shell.GetComponent<Renderer>().sharedMaterial=shellMaterial;
         shell.AddComponent<NavalCannonball>().Initialize(direction*NavalCapitalLayout.Speed+FiringPlatformVelocity(),boat,hull,player,ocean,smoke,impactSpark,Time.time+18f,HostileToPlayer,null,NavalCapitalLayout.Power,2.25f,true);
-        mount.Ammo--;LastCrewShotAt=Time.time;AudioSource.PlayClipAtPoint(sound,muzzle,1f);
+        mount.Ammo--;LastCrewShotAt=Time.time;NavalAudio.Play(NavalSound.HeavyGun, muzzle);
         NavalShotPuff.Create(transform,muzzle,direction*4f,flash,.12f,.8f);
         for(int i=0;i<32;i++)NavalShotPuff.Create(transform,muzzle+Random.insideUnitSphere*.15f,direction*Random.Range(2f,5f)+Vector3.up+Random.insideUnitSphere,smoke,Random.Range(1.5f,2.8f),Random.Range(.2f,.4f));
         Debug.Log("[NavalPrototype] 305mm fired: ship="+boat.name+" turret="+NavalCapitalLayout.Name(slot)+" tube="+tube+" ammo="+mount.Ammo);

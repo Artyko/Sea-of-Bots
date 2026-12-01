@@ -398,5 +398,33 @@ public sealed partial class NavalSteamPlant : MonoBehaviour
     public void Restore(){if(oilStates!=null)foreach(var v in oilStates)v.Reset();state.Reset();secondState.Reset();earlyRetreat.Reset();secondFlood=0;setting=smokeClock=steamClock=scaldClock=boilerFlooding=rupturedAt=0f;pumpAssist=1f;pumpDemandUntil=0f;liveLeakLogged=pumpSteamLogged=false;steamExposure.Clear();}
     public string Diagnostics
     {get{if(oilStates!=null)return OilDiagnostics;return "telegraph="+(setting*100f).ToString("F0")+" pressure="+(Pressure*100f).ToString("F0")+" coal="+Coal.ToString("F1")+" boiler="+(BoilerIntegrity*100f).ToString("F0")+" engine="+(EngineIntegrity*100f).ToString("F0")+" funnel="+(FunnelIntegrity*100f).ToString("F0")+" mains="+(PropulsionMainIntegrity*100f).ToString("F0")+"/"+(PumpMainIntegrity*100f).ToString("F0")+"/"+(AuxiliaryMainIntegrity*100f).ToString("F0")+" drive="+DriveContinuity.ToString("F2")+" screw="+Integrity(screwCells).ToString("F2")+" pump="+PumpAssist.ToString("F2")+"x flood="+(boilerFlooding*100f).ToString("F0")+" burn="+(state.Combustion*100f).ToString("F0")+" twin="+Twin+" secondaryPressure="+(secondState.Pressure*100f).ToString("F0")+" secondaryFlood="+(secondFlood*100f).ToString("F0")+" ruptured="+state.Ruptured;}}
-    private void OnDestroy(){if(funnelInterior!=null)Destroy(funnelInterior);if(steamMaterial!=null)Destroy(steamMaterial);if(smokeMaterial!=null)Destroy(smokeMaterial);}
+    private AudioSource engineAudio;
+    private float nextEngineAudioUpdate;
+
+    private void LateUpdate()
+    {
+        if (hull == null || Time.unscaledTime < nextEngineAudioUpdate) return;
+        nextEngineAudioUpdate = Time.unscaledTime + .10f;
+        var world = NavalTestWorld.Active;
+        float output = world != null && world.SimulationActive && !hull.Sunk && !hull.SimulationRetired
+            ? PowerFactor : 0f;
+        float load = Mathf.Clamp01(Mathf.Abs(setting));
+        float target = Mathf.Clamp01(output) * (.12f + .24f * load);
+        if (engineAudio == null)
+        {
+            if (target <= .005f) return;
+            engineAudio = NavalAudio.CreateSteamLoop(transform);
+            if (engineAudio == null) return;
+            engineAudio.transform.localPosition = new Vector3(0f, hull.Floor + .4f, 0f);
+        }
+        engineAudio.pitch = Mathf.MoveTowards(engineAudio.pitch, .67f + .56f * load, .11f);
+        engineAudio.volume = Mathf.MoveTowards(engineAudio.volume, target, .07f);
+        if (engineAudio.volume > .005f)
+        {
+            if (!engineAudio.isPlaying) engineAudio.Play();
+        }
+        else if (engineAudio.isPlaying) engineAudio.Stop();
+    }
+
+    private void OnDestroy(){if(engineAudio!=null)Destroy(engineAudio.gameObject);if(funnelInterior!=null)Destroy(funnelInterior);if(steamMaterial!=null)Destroy(steamMaterial);if(smokeMaterial!=null)Destroy(smokeMaterial);}
 }

@@ -39,7 +39,7 @@ public sealed partial class NavalFireSystem : MonoBehaviour
     private readonly Dictionary<Character,float> exposure=new Dictionary<Character,float>();
     private readonly List<Character> dead=new List<Character>();
     private Material orange,smoke,water,wood,woodLight,woodEdge,hoop,charred;
-    private AudioClip hiss,boom;
+    private AudioClip hiss;
     private float clock,spreadClock;
     private NavalSmokeBatch effects;
     public float PlayerWater;
@@ -85,10 +85,6 @@ public sealed partial class NavalFireSystem : MonoBehaviour
         float[] samples=new float[11025];var noise=new System.Random(119);
         for(int i=0;i<samples.Length;i++)samples[i]=(float)(noise.NextDouble()*2-1)*.18f;
         hiss.SetData(samples,0);
-        boom=AudioClip.Create("Powder barrel blast",17640,1,22050,false);samples=new float[17640];
-        for(int i=0;i<samples.Length;i++)
-        {float t=i/22050f;samples[i]=Mathf.Clamp((float)(noise.NextDouble()*2-1)*Mathf.Exp(-t*8f)+Mathf.Sin(t*220f)*Mathf.Exp(-t*5f),-1,1)*.7f;}
-        boom.SetData(samples,0);
         int count=NavalPowderLayout.Count(hull.Definition);
         for(int barrel=0;barrel<count;barrel++)
         {
@@ -431,7 +427,7 @@ public sealed partial class NavalFireSystem : MonoBehaviour
             (source!=null&&source.BlastRadiusOverride>0?(robot.transform.position-point).sqrMagnitude<radius*radius:NavalAmmunitionBlastMath.HitsRobot((robot.transform.position-point).sqrMagnitude,ready,magazine,main)))robot.Kill(null,DamageSourceType.ScriptedKill,-1);
         GameObject blast=new GameObject("Naval powder explosion flash");
         blast.AddComponent<NavalPowderBlastVisual>().Initialize(effects,point,orange,smoke,charred,NavalAmmunitionBlastMath.VisualScale(ready,magazine,main));
-        AudioSource.PlayClipAtPoint(boom,point,1f);
+        NavalAudio.Play(NavalSound.Powder, point);
         string kind=source!=null&&source.MainMagazine?"Main battery magazine detonation: ":source!=null&&source.ReadyUse?"Ready ammunition explosion: ":source!=null&&source.Magazine?"Ammunition magazine explosion: ":source!=null&&source.CargoCrate!=null?"Ammunition crate explosion: ":"Powder explosion: ";
         Debug.Log("[NavalPrototype] "+kind+hull.Definition.Name+(source!=null&&source.ReadyUse?" gun="+(source.ReadyGun+1):""));
     }
@@ -441,5 +437,5 @@ public sealed partial class NavalFireSystem : MonoBehaviour
         foreach(var target in powder)if(target.Powder.Lit)
         {Vector3 p=camera.WorldToScreenPoint(hull.Root.TransformPoint(target.PowderPoint)+Vector3.up);if(p.z>0&&p.z<80)GUI.Box(new Rect(p.x-90,Screen.height-p.y,180,25),(target.MainMagazine?"MAIN MAGAZINE: ":target.ReadyUse?"READY AMMO: ":target.Magazine?"MAGAZINE: ":"POWDER: ")+Mathf.CeilToInt(target.Powder.Fuse)+" s");}
     }
-    private void OnDestroy(){if(shipFlames!=null)Destroy(shipFlames.gameObject);if(hull!=null&&hull.Fire==this)hull.Fire=null;if(hiss!=null)Destroy(hiss);if(boom!=null)Destroy(boom);foreach(var m in new Material[]{orange,smoke,water,wood,woodLight,woodEdge,hoop,charred})if(m!=null)Destroy(m);if(magazineMaterials!=null)foreach(var m in magazineMaterials)if(m!=null)Destroy(m);}
+    private void OnDestroy(){if(shipFlames!=null)Destroy(shipFlames.gameObject);if(hull!=null&&hull.Fire==this)hull.Fire=null;if(hiss!=null)Destroy(hiss);foreach(var m in new Material[]{orange,smoke,water,wood,woodLight,woodEdge,hoop,charred})if(m!=null)Destroy(m);if(magazineMaterials!=null)foreach(var m in magazineMaterials)if(m!=null)Destroy(m);}
 }

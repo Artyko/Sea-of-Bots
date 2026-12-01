@@ -7,25 +7,38 @@ public sealed class NavalBattleTelemetry : MonoBehaviour
  private NavalNativeFrameProfile nativeProfile;
  private NavalLoopFrameProfile loopProfile;
  private void OnDestroy(){if(nativeProfile!=null)nativeProfile.Dispose();if(loopProfile!=null)loopProfile.Dispose();}
- private int frames,fixedSteps;
+ private int frames,fixedSteps,battleFrames;
+ private double battleSeconds;
+ private bool battleTimingStarted;
  private readonly System.Collections.Generic.List<float> frameTimes=new System.Collections.Generic.List<float>(1024);
  private void FixedUpdate(){fixedSteps++;}
  private void Update()
  {
   var world=NavalTestWorld.Active;bool active=world!=null&&world.SimulationActive&&Time.timeScale>0;
   if(active&&world.ConvoyMission){if(nativeProfile==null)nativeProfile=new NavalNativeFrameProfile();nativeProfile.Capture();if(loopProfile==null)loopProfile=new NavalLoopFrameProfile();loopProfile.CaptureFrame();}
-  if(active){elapsed+=Time.unscaledDeltaTime;frames++;frameTimes.Add(Time.unscaledDeltaTime*1000f);
+  if(active){
+   elapsed+=Time.unscaledDeltaTime;frames++;frameTimes.Add(Time.unscaledDeltaTime*1000f);
+   bool fight=world.ConvoyMission&&!world.ConvoyBattleFinished&&world.EnemyBoat!=null;
+   if(fight&&battleTimingStarted){battleSeconds+=Time.unscaledDeltaTime;battleFrames++;}
+   // The first eligible Update can include the synchronous fleet construction frame.
+   // Every subsequent combat frame counts, including stalls.
+   battleTimingStarted=fight;
    if(elapsed>=15f){
     frameTimes.Sort();
     float p95=frameTimes[Mathf.CeilToInt(frameTimes.Count*.95f)-1];
     var own=world.PlayerHull;var other=world.EnemyBoat!=null?world.EnemyBoat.GetComponent<NavalRamDamage>():null;
-  Debug.Log("[NavalPrototype] Performance v467: era="+NavalSessionSettings.Era+" mission="+(world.AirRaidMission?"airraid":world.ConvoyMission?"convoy7":"duel")+" ships="+(own!=null?own.Definition.Name:"none")+"/"+(other!=null?other.Hull.Definition.Name:"none")+
-     " fps="+(frames/elapsed).ToString("F1")+" fixed_step_ms="+(Time.fixedDeltaTime*1000f).ToString("F2")+" fixed_steps_per_frame="+((float)fixedSteps/Mathf.Max(1,frames)).ToString("F2")+" frame_ms="+(elapsed*1000f/Mathf.Max(1,frames)).ToString("F2")+" p95_ms="+p95.ToString("F2")+" cpu_ms avg/frame / max single call / max sampled frame (inclusive): "+NavalPerformance.AutoReport());
+  Debug.Log("[NavalPrototype] Performance v483: era="+NavalSessionSettings.Era+" mission="+(world.AirRaidMission?"airraid":world.ConvoyMission?"convoy7":"duel")+" ships="+(own!=null?own.Definition.Name:"none")+"/"+(other!=null?other.Hull.Definition.Name:"none")+
+     " fps="+(frames/elapsed).ToString("F1")+
+     (battleFrames>0?" battle_avg_fps="+(battleFrames/battleSeconds).ToString("F1")+" battle_sample_s="+battleSeconds.ToString("F1"):"")+
+     " fixed_step_ms="+(Time.fixedDeltaTime*1000f).ToString("F2")+" fixed_steps_per_frame="+((float)fixedSteps/Mathf.Max(1,frames)).ToString("F2")+" frame_ms="+(elapsed*1000f/Mathf.Max(1,frames)).ToString("F2")+" p95_ms="+p95.ToString("F2")+" cpu_ms avg/frame / max single call / max sampled frame (inclusive): "+NavalPerformance.AutoReport());
     if(!world.Spectating)Debug.Log("[NavalPrototype] Player support: foot="+world.PlayerFootPoint+" radius="+world.PlayerSupportRadius.ToString("F2")+" fallback_hits_interval="+world.ConsumePlayerSupportFallbacks()+" frame_cache_hits_interval="+world.ConsumePlayerSupportCacheHits());
     if(loopProfile!=null)Debug.Log("[NavalPrototype] Unity loop average ms/frame: "+loopProfile.Report());
     if(nativeProfile!=null)Debug.Log("[NavalPrototype] Native frame average ms: "+nativeProfile.Report());
     Debug.Log("[NavalPrototype] Support cache: "+NavalPhysicsQueries.ConsumeDiagnostics());
-    if(world.ConvoyMission){foreach(var member in world.ConvoyHulls())LogShip(member);}
+    if(world.ConvoyMission){
+     Debug.Log("[NavalPrototype] Crew route scheduling: "+NavalRepairSailor.ConsumeDistantRouteStats());
+     foreach(var member in world.ConvoyHulls())LogShip(member);
+    }
     else {LogShip(own);LogShip(other!=null?other.Hull:null);}
     elapsed=0;frames=0;fixedSteps=0;frameTimes.Clear();
    }

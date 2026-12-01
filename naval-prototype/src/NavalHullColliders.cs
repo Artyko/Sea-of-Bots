@@ -21,6 +21,7 @@ public sealed class NavalHullColliders : MonoBehaviour
     private readonly List<Chunk> chunks=new List<Chunk>(),dirty=new List<Chunk>();
     private int lastBudgetFrame=-1;
     private NavalHull hull;
+    private float fixedHullSeamTolerance;
     public int SourceCount {get;private set;}
     public int ActiveCount {get;private set;}
     public int BatchedCount {get;private set;}
@@ -28,7 +29,13 @@ public sealed class NavalHullColliders : MonoBehaviour
     {
         hull=owner;all.Add(this);float chunkSize=NavalSpatialBatching.ColliderChunkSize(hull.Definition);bool centered=hull.Definition.SteamPowered;
         bool fleet=NavalTestWorld.Active!=null&&NavalTestWorld.Active.ConvoyMission;
-        if(fleet)chunkSize=3f;
+        if(fleet)
+        {
+            chunkSize=3f;
+            // Adjacent voxel faces can differ by a few float ULPs after scale/offset math.
+            // Only allow a sub-millimetre weld on fixed hull parts, never moving or trigger geometry.
+            fixedHullSeamTolerance=Mathf.Min(.000002f,.00005f/hull.WorldScale);
+        }
         Dictionary<string,Chunk> groups=new Dictionary<string,Chunk>();
         foreach(NavalHullVoxel cell in hull.Voxels)
         {
@@ -123,7 +130,8 @@ public sealed class NavalHullColliders : MonoBehaviour
         BatchedCount-=chunk.Batched;
         chunk.Input.Clear();
         for(int i=0;i<chunk.Sources.Count;i++)if(Eligible(chunk.Sources[i],chunk.Parent))chunk.Input.Add(chunk.Bounds[i]);
-        List<NavalMergedBox> boxes=chunk.Merger.Build(chunk.Input);
+        float seamTolerance=chunk.Parent==transform&&!chunk.Sources[0].Trigger?fixedHullSeamTolerance:0f;
+        List<NavalMergedBox> boxes=chunk.Merger.Build(chunk.Input,0,seamTolerance);
         foreach(Source source in chunk.Sources){source.Included=false;source.Proxy=null;}
         int proxyIndex=0,membersCount=0;
         foreach(NavalMergedBox merged in boxes)

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 public static class NavalMainBatteryMath
@@ -301,7 +301,7 @@ public partial class NavalStations
         mainAmmunition--;mainReloadRemaining=NavalMainBatteryMath.ReloadSeconds;
         int firedZone=mainAimZone;mainAimSequence++;
         LastCrewShotAt=Time.time;
-        AudioSource.PlayClipAtPoint(sound,muzzle,1f);
+        NavalAudio.Play(NavalSound.HeavyGun, muzzle);
         NavalShotPuff.Create(transform,muzzle,direction*3.5f,flash,.09f,.58f);
         for(int i=0;i<NavalMainBatteryMath.MuzzleSmokeCount;i++)NavalShotPuff.Create(transform,muzzle+Random.insideUnitSphere*.13f,
             direction*Random.Range(1.0f,4.2f)+Vector3.up*Random.Range(.6f,1.7f)+Random.insideUnitSphere*.70f,smoke,Random.Range(1.7f,3.0f),Random.Range(.17f,.36f));
