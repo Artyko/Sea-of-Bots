@@ -92,7 +92,9 @@ public sealed class NavalTorpedo:MonoBehaviour {
   if(wet&&detected&&Time.time>=wakeAt){wakeAt=Time.time+.12f;NavalShotPuff.Create(transform.parent,new Vector3(b.x,seaLevel+.04f,b.z),Vector3.up*.15f,water,1.4f,.22f);}
   if(Travel>=NavalTorpedoMath.Range){expired=true;Debug.Log("[NavalPrototype] Torpedo range exhausted: source="+(Source!=null?Source.name:"destroyed")+" travel="+Travel.ToString("F1"));Destroy(gameObject);}
  }
- private void Explode(RaycastHit hit){Debug.Log("[NavalPrototype] Torpedo armed contact: obstacle="+hit.collider.name+" position="+hit.point+" travel="+Travel.ToString("F1"));var cell=NavalVoxelHit.Resolve(hit.collider,hit.point);if(cell!=null&&cell.Owner!=null){var h=cell.Owner;var mission=NavalTestWorld.Active;if(mission!=null)mission.RecordConvoyShot(Source,true,true);int removed=h.Damage(h.Root.InverseTransformPoint(hit.point),NavalTorpedoMath.BlastRadius,true,cell,NavalTorpedoMath.BlastPower,NavalTorpedoMath.BlastArmorPower,true);var ram=h.Root.GetComponent<NavalRamDamage>();if(ram!=null)ram.TorpedoImpulse(Velocity);
+ private void Explode(RaycastHit hit){Debug.Log("[NavalPrototype] Torpedo armed contact: obstacle="+hit.collider.name+" position="+hit.point+" travel="+Travel.ToString("F1"));var cell=NavalVoxelHit.Resolve(hit.collider,hit.point);if(cell!=null&&cell.Owner!=null){var h=cell.Owner;var mission=NavalTestWorld.Active;if(mission!=null)mission.RecordConvoyShot(Source,true,true);Vector3 impact=h.Root.InverseTransformPoint(hit.point);
+   int removed=h.Definition.Bismarck&&h.Watertight!=null?h.Watertight.BismarckTorpedoDamage(impact,cell):
+       h.Damage(impact,NavalTorpedoMath.BlastRadius,true,cell,NavalTorpedoMath.BlastPower,NavalTorpedoMath.BlastArmorPower,true);var ram=h.Root.GetComponent<NavalRamDamage>();if(ram!=null)ram.TorpedoImpulse(Velocity);
    Debug.Log("[NavalPrototype] Torpedo hit: ship="+h.Root.name+" blast_radius_m="+NavalTorpedoMath.BlastRadius.ToString("F2")+" removed_voxels="+removed+" travel_m="+Travel.ToString("F0"));}
   NavalAudio.Play(NavalSound.TorpedoImpact, hit.point);
   DamageCrew(hit.point);

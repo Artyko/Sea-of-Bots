@@ -17,12 +17,12 @@ public static class NavalLedgeRecoveryMath
     // band above it; cargo tops and bulwarks are more than 0.65 m high.
     public static bool Needed(float feetY,float scale){return (feetY-.825f)*scale>.65f;}
     public static float InwardX(float x){return Math.Max(-2.1f,Math.Min(2.1f,x));}
-    public static float InwardZ(float z){return Math.Max(-5f,Math.Min(5f,z));}
+    public static float InwardZ(float z,float halfLength=6f){return RecoveryZ(z,halfLength);}
     public static bool WalkedOff(float dx,float dy,float dz,float scale)
     {return (dx*dx+dz*dz)*scale*scale<.2f*.2f&&dy*scale<=.2f;}
     public static bool Arrived(float dx,float dy,float dz,float scale)
     {return (dx*dx+dz*dz)*scale*scale<.12f*.12f&&dy*scale>=-.18f&&dy*scale<.65f;}
-    public static bool Detached(float x,float y,float z,float halfWidth,float weatherDeck,float scale)
+    public static bool Detached(float x,float y,float z,float halfWidth,float weatherDeck,float scale,float halfLength=6f)
     {
         if(y<weatherDeck-.15f)return false;
         // A body at z=-6.25 is only brushing the tapered stern.  Treating it
@@ -30,9 +30,9 @@ public static class NavalLedgeRecoveryMath
         // the stern to the bow.  This guard is only for catastrophic platform
         // separation; ordinary edge errors remain owned by deck safety.
         float margin=2.0f/Math.Max(.01f,scale);
-        return Math.Abs(z)>6f+margin||Math.Abs(x)>halfWidth+margin;
+        return Math.Abs(z)>halfLength+margin||Math.Abs(x)>halfWidth+margin;
     }
-    public static float RecoveryZ(float z){return Math.Max(-5f,Math.Min(5f,z));}
+    public static float RecoveryZ(float z,float halfLength=6f){float limit=Math.Max(0f,halfLength-1f);return Math.Max(-limit,Math.Min(limit,z));}
     public static float RecoveryX(float x,float halfWidth,float scale)
     {
         float safe=Math.Max(.15f,halfWidth-.85f/Math.Max(.01f,scale));

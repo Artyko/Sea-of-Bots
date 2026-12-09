@@ -14,6 +14,7 @@ public sealed class NavalHullColliders : MonoBehaviour
         public readonly List<NavalMergedCollider> Proxies=new List<NavalMergedCollider>();
         public readonly NavalBoxMerger Merger=new NavalBoxMerger();
         public Transform Parent;
+        public List<NavalSolidBox> MergeBounds;
         public bool Dirty,Merged;
         public int Active,Batched;
     }
@@ -28,13 +29,13 @@ public sealed class NavalHullColliders : MonoBehaviour
     public void Initialize(NavalHull owner)
     {
         hull=owner;all.Add(this);float chunkSize=NavalSpatialBatching.ColliderChunkSize(hull.Definition);bool centered=hull.Definition.SteamPowered;
-        bool fleet=NavalTestWorld.Active!=null&&NavalTestWorld.Active.ConvoyMission;
+        bool fleet=NavalTestWorld.Active!=null&&(NavalTestWorld.Active.ConvoyMission||NavalSessionSettings.BismarckTrial);
         if(fleet)
         {
             chunkSize=3f;
             // Adjacent voxel faces can differ by a few float ULPs after scale/offset math.
             // Only allow a sub-millimetre weld on fixed hull parts, never moving or trigger geometry.
-            fixedHullSeamTolerance=Mathf.Min(.000002f,.00005f/hull.WorldScale);
+            fixedHullSeamTolerance=hull.Definition.Bismarck?.00006f/hull.WorldScale:Mathf.Min(.000002f,.00005f/hull.WorldScale);
         }
         Dictionary<string,Chunk> groups=new Dictionary<string,Chunk>();
         foreach(NavalHullVoxel cell in hull.Voxels)
@@ -48,7 +49,7 @@ public sealed class NavalHullColliders : MonoBehaviour
                 (parent!=transform&&!parent.IsChildOf(transform))||!AxisAligned(pose)||!Positive(pose.localScale))continue;
             Vector3 position=pose.localPosition,scale=pose.localScale;
             // Layer, physical material and contact offset must also agree. Built only at construction.
-            float size= fleet&&parent==transform&&!collider.isTrigger?4f:chunkSize;
+            float size=fleet&&parent==transform&&!collider.isTrigger?(hull.Definition.Bismarck?2.5f:4f):chunkSize;
             string key=parent.GetInstanceID()+":"+NavalSpatialBatching.ColliderChunk(position.x,size,centered)+":"+NavalSpatialBatching.ColliderChunk(position.y,size,centered)+":"+NavalSpatialBatching.ColliderChunk(position.z,size,centered)+":"+
                 cell.gameObject.layer+":"+collider.isTrigger+":"+(collider.sharedMaterial!=null?collider.sharedMaterial.GetInstanceID():0)+":"+collider.contactOffset.ToString("R",System.Globalization.CultureInfo.InvariantCulture);
             Chunk chunk;if(!groups.TryGetValue(key,out chunk)){chunk=new Chunk{Parent=parent};groups.Add(key,chunk);chunks.Add(chunk);}
@@ -57,7 +58,12 @@ public sealed class NavalHullColliders : MonoBehaviour
             chunk.Sources.Add(new Source{Cell=cell,Collider=collider,Position=position,Scale=scale,Center=collider.center,Size=collider.size,Layer=cell.gameObject.layer,Trigger=collider.isTrigger,Material=collider.sharedMaterial,ContactOffset=collider.contactOffset});
             cell.ColliderBatchOwner=this;cell.ColliderChunk=chunks.IndexOf(chunk);cell.ColliderSourceIndex=chunk.Sources.Count-1;SourceCount++;
         }
-        foreach(Chunk chunk in chunks)Queue(chunk);
+        foreach(Chunk chunk in chunks)
+        {
+            bool fixedSolid=chunk.Parent==transform&&!chunk.Sources[0].Trigger&&fixedHullSeamTolerance>0f;
+            chunk.MergeBounds=fixedSolid?NavalColliderFaces.Normalize(chunk.Bounds,fixedHullSeamTolerance):chunk.Bounds;
+            Queue(chunk);
+        }
     }
     private static bool Positive(Vector3 p){return p.x>0f&&p.y>0f&&p.z>0f;}
     private static bool AxisAligned(Transform pose)
@@ -129,7 +135,7 @@ public sealed class NavalHullColliders : MonoBehaviour
         ActiveCount-=chunk.Active;
         BatchedCount-=chunk.Batched;
         chunk.Input.Clear();
-        for(int i=0;i<chunk.Sources.Count;i++)if(Eligible(chunk.Sources[i],chunk.Parent))chunk.Input.Add(chunk.Bounds[i]);
+        for(int i=0;i<chunk.Sources.Count;i++)if(Eligible(chunk.Sources[i],chunk.Parent))chunk.Input.Add(chunk.MergeBounds[i]);
         float seamTolerance=chunk.Parent==transform&&!chunk.Sources[0].Trigger?fixedHullSeamTolerance:0f;
         List<NavalMergedBox> boxes=chunk.Merger.Build(chunk.Input,0,seamTolerance);
         foreach(Source source in chunk.Sources){source.Included=false;source.Proxy=null;}

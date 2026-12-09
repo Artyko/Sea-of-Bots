@@ -3,7 +3,7 @@ public partial class NavalStations {
  private Transform[] openShields;
  private void BuildOpenShield(int gun,Material armour,Material trim){
   if(openShields==null)openShields=new Transform[GunCount];
-  var shield=new GameObject("102 mm traversing armoured casemate").transform;shield.SetParent(guns[gun],false);openShields[gun]=shield;
+  var shield=new GameObject(hull.Definition.Bismarck?"150 mm armoured secondary turret":"102 mm traversing armoured casemate").transform;shield.SetParent(guns[gun],false);openShields[gun]=shield;
   int first=hull.Voxels.Count;
   // Solid stepped cheeks and split glacis leave an actual barrel embrasure.
   for(int side=-1;side<=1;side+=2){

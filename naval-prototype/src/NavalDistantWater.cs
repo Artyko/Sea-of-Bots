@@ -4,7 +4,10 @@ using UnityEngine.Rendering;
 public sealed class NavalDistantWater:MonoBehaviour {
  private int Edge,Perimeter;
  private float[] radii;
- private float blendStart;
+ private float[] ringBlend;
+ private int[] edgeGridX,edgeGridZ;
+ private struct Neighbors {public int Forward,Back,Outer,Inner;}
+ private Neighbors[] normalNeighbors;
  private static float[] BuildRadii(float innerRadius){
   var result=new System.Collections.Generic.List<float>();float radius=innerRadius,step=3f;
   result.Add(radius);
@@ -20,23 +23,33 @@ public sealed class NavalDistantWater:MonoBehaviour {
   water=owner;
   Edge=edge;Perimeter=edge*4;
   radii=BuildRadii(innerRadius);
-  blendStart=innerRadius+30f;
+  float blendStart=innerRadius+30f;
+  ringBlend=new float[radii.Length];
   ringStart=new int[radii.Length];
   ringStride=new int[radii.Length];
   int vertexCount=0;
   for(int ring=0;ring<radii.Length;ring++){
    ringStart[ring]=vertexCount;
+   ringBlend[ring]=Mathf.SmoothStep(0f,1f,Mathf.Clamp01((radii[ring]-blendStart)/(1200f-blendStart)));
    ringStride[ring]=radii[ring]<220f?1:radii[ring]<500f?2:radii[ring]<1200f?4:10;
    vertexCount+=Perimeter/ringStride[ring];
   }
   points=new Vector3[vertexCount];normals=new Vector3[vertexCount];offsets=new Vector2[vertexCount];
   phaseSin=new double[vertexCount*5];phaseCos=new double[vertexCount*5];
+  edgeGridX=new int[Perimeter];edgeGridZ=new int[Perimeter];
+  normalNeighbors=new Neighbors[vertexCount];
   for(int ring=0;ring<radii.Length;ring++)for(int i=0;i<Perimeter;i+=ringStride[ring]){
    int side=i/Edge;float t=(i%Edge)*2f/Edge-1f;
    int index=RingVertex(ring,i);
    float x=radii[ring]*(side==0?t:side==1?1:side==2?-t:-1);
    float z=radii[ring]*(side==0?-1:side==1?t:side==2?1:-t);
    offsets[index]=new Vector2(x,z);
+   if(ring==0)EdgePoint(i,out edgeGridX[index],out edgeGridZ[index]);
+   else{
+    int step=ringStride[ring],outer=Mathf.Min(ring+1,radii.Length-1);
+    normalNeighbors[index]=new Neighbors{Forward=RingVertex(ring,i+step),Back=RingVertex(ring,i+Perimeter-step),
+     Outer=RingVertex(outer,i),Inner=RingVertex(ring-1,i)};
+   }
    for(int wave=0;wave<5;wave++){
     double angle=x*wx[wave]+z*wz[wave];
     phaseSin[index*5+wave]=System.Math.Sin(angle);phaseCos[index*5+wave]=System.Math.Cos(angle);
@@ -59,40 +72,30 @@ public sealed class NavalDistantWater:MonoBehaviour {
   gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;var renderer=gameObject.AddComponent<MeshRenderer>();renderer.sharedMaterial=owner.SurfaceMaterial;
   renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.receiveShadows=false;
  }
- public void Refresh(Vector3 focus,float time,float amplitude){
+ public void Refresh(float cx,float cz,float time,float amplitude){
   if(mesh==null)return;
-  Vector3 origin=water.transform.position;
-  float cx=Mathf.Floor((focus.x-origin.x)/40f)*40f,cz=Mathf.Floor((focus.z-origin.z)/40f)*40f;
   for(int wave=0;wave<5;wave++){
    double angle=time*ws[wave]-cx*wx[wave]-cz*wz[wave];
    timeSin[wave]=System.Math.Sin(angle);timeCos[wave]=System.Math.Cos(angle);
   }
-  for(int ring=0;ring<radii.Length;ring++){
-   float r=radii[ring],blend=Mathf.SmoothStep(0f,1f,Mathf.Clamp01((r-blendStart)/(1200f-blendStart)));
-   for(int i=0;i<Perimeter;i+=ringStride[ring]){
-   int index=RingVertex(ring,i),phase=index*5;
-   float x=cx+offsets[index].x,z=cz+offsets[index].y;
-   if(ring==0){
-    int gridX,gridZ;EdgePoint(i,out gridX,out gridZ);
-    points[index]=new Vector3(x,water.EdgeHeight(gridX,gridZ),z);
-    continue;
-   }
-   float detailed=blend<1f?amplitude*(float)(.62*Wave(phase,0)+.28*Wave(phase,1)+.10*Wave(phase,2)):0f;
-   float swell=blend>0f?amplitude*(float)(Wave(phase,3)+.4*Wave(phase,4)):0f;
-   points[index]=new Vector3(x,Mathf.Lerp(detailed,swell,blend),z);
-
+  for(int i=0;i<Perimeter;i++){
+   points[i]=new Vector3(cx+offsets[i].x,water.EdgeHeight(edgeGridX[i],edgeGridZ[i]),cz+offsets[i].y);
+   normals[i]=water.EdgeNormal(edgeGridX[i],edgeGridZ[i]);
   }
-  }
-  for(int ring=0;ring<radii.Length;ring++)for(int i=0;i<Perimeter;i+=ringStride[ring]){
-   int index=RingVertex(ring,i);
-   if(ring==0){
-    int gridX,gridZ;EdgePoint(i,out gridX,out gridZ);
-    normals[index]=water.EdgeNormal(gridX,gridZ);
-    continue;
+  for(int ring=1;ring<radii.Length;ring++){
+   float blend=ringBlend[ring];
+   int end=ring+1<ringStart.Length?ringStart[ring+1]:points.Length;
+   for(int index=ringStart[ring];index<end;index++){
+    int phase=index*5;
+    float detailed=blend<1f?amplitude*(float)(.62*Wave(phase,0)+.28*Wave(phase,1)+.10*Wave(phase,2)):0f;
+    float swell=blend>0f?amplitude*(float)(Wave(phase,3)+.4*Wave(phase,4)):0f;
+    points[index]=new Vector3(cx+offsets[index].x,Mathf.Lerp(detailed,swell,blend),cz+offsets[index].y);
    }
-   int step=ringStride[ring],nextRing=Mathf.Min(ring+1,radii.Length-1);
-   Vector3 tangent=points[RingVertex(ring,i+step)]-points[RingVertex(ring,i+Perimeter-step)];
-   Vector3 radial=points[RingVertex(nextRing,i)]-points[RingVertex(ring-1,i)];
+  }
+  for(int index=Perimeter;index<points.Length;index++){
+   var neighbors=normalNeighbors[index];
+   Vector3 tangent=points[neighbors.Forward]-points[neighbors.Back];
+   Vector3 radial=points[neighbors.Outer]-points[neighbors.Inner];
    Vector3 normal=Vector3.Cross(tangent,radial).normalized;
    normals[index]=normal.y<0?-normal:normal;
   }

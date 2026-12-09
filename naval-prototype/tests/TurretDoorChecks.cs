@@ -8,6 +8,10 @@ class TurretDoorChecks
   Check(NavalTurretAccessLayout.FitsCapsule(.8f,2.5f,ship.Scale),"Full-size sailor fits door and hollow chamber");
   foreach(var vessel in NavalShipDefinition.SteamChoices)for(int gun=0;gun<vessel.GunCount;gun++)
    Check(vessel.Destroyer||Math.Abs(NavalReadyAmmoLayout.Z(vessel,gun)-vessel.LadderZ)>=.8f,"Ready-use ammunition leaves the boarding ladder exit clear");
+  var yPath=NavalTurretAccessLayout.Entry(ship,4);
+  var yApproach=NavalTurretAccessLayout.Approach(ship,4);
+  Check(Math.Abs(yPath[0].y-ship.WeatherDeck)<.001f&&Math.Abs(yApproach.y-yPath[0].y)<.001f&&
+      yApproach.x>yPath[0].x&&Math.Abs(yPath[0].z-yApproach.z)<.001f,"Y has a supported level transition after the bottom tread");
   var ladder=NavalTurretAccessLayout.Entry(ship,3);
   int vertical=0;for(int i=1;i<ladder.Count;i++)if(Math.Abs(ladder[i].x-ladder[i-1].x)<.001f&&Math.Abs(ladder[i].z-ladder[i-1].z)<.001f&&Math.Abs(ladder[i].y-ladder[i-1].y)*ship.Scale>.15f)vertical++;
   Check(vertical>=2,"X has explicit full-height vertical segments, reversible for exit");

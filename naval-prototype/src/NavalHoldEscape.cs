@@ -22,7 +22,13 @@ public partial class NavalSailorRescue
         NavalShipPhysics physics=ship.PhysicsBody;
         if(physics==null)local=ship.Root.InverseTransformPoint(point);
         else if(!physics.TryWaterLocalPoint(point,out local))return false;
-        return Mathf.Abs(local.x)<=ship.Definition.HullHalfWidth(local.z)+.1f/ship.WorldScale&&NavalHoldEscapeRules.InHold(local.x,local.y,local.z,ship.Floor,ship.Definition.WeatherDeck);
+        return InHold(ship,local);
+    }
+    private static bool InHold(NavalHull ship,Vector3 local)
+    {
+        var definition=ship.Definition;
+        return NavalHoldEscapeRules.InHold(local.x,local.y,local.z,ship.Floor,definition.WeatherDeck,
+            definition.HullHalfWidth(local.z),definition.HullHalfLength,.12f/ship.WorldScale);
     }
     private void BeginHoldEscape(NavalHull ship)
     {
@@ -36,6 +42,7 @@ public partial class NavalSailorRescue
         var definition=escapeShip.Definition;
         var start=new NavalWalkPoint(escapeFeet.x,escapeFeet.y,escapeFeet.z);
         var landing=new NavalWalkPoint(1.65f,definition.WeatherDeck,1.1f);
+        if(definition.Bismarck)landing=NavalBismarckLayout.HoldEscapeLanding(start,definition);
         if(definition.Destroyer)
         {
             float stair=escapeFeet.z<0?-20.5f:20.5f;
@@ -49,8 +56,8 @@ public partial class NavalSailorRescue
         Transform ship=escapeShip.Root;if(ship==null){escapeShip=null;return;}
         // Carry with the hull, then use the controller for every route step.
         // Do not apply open-sea buoyancy under a solid upper deck.
-        Place(ship.TransformPoint(escapeFeet)+ship.up*worker.FootOffset);
         NavalTestWorld world=NavalTestWorld.Active;
+        Place(ship.TransformPoint(escapeFeet)+ship.up*worker.FootOffset,world!=null&&world.ConvoyMission);
         bool under=HeadUnder(world);
         if(under)escapeDrySince=-1f;else if(escapeDrySince<0f)escapeDrySince=Time.time;
         bool stable=Mathf.Abs(escapeFeet.y-escapeShip.Floor)<.2f||escapeFeet.y>=.65f;
@@ -85,7 +92,9 @@ public partial class NavalSailorRescue
             escapeStuck=NavalRouteProgress.Step(escapeStuck,ship.TransformVector(target-before).magnitude,ship.TransformVector(target-escapeFeet).magnitude,dt,false,worker.WorkingOnPassage);
             if(escapeStuck>3f){escapeStuck=0f;escapeRetry=Time.time+1f;PlanHoldEscape();}
             // A genuine fall through the hull switches back to sea rescue.
-            if(!NavalHoldEscapeRules.InHold(escapeFeet.x,Mathf.Min(escapeFeet.y,0.59f),escapeFeet.z,escapeShip.Floor))
+            Vector3 insideTest=escapeFeet;
+            insideTest.y=Mathf.Min(insideTest.y,escapeShip.Definition.WeatherDeck-.24f);
+            if(!InHold(escapeShip,insideTest))
             {if(escapeShip.Sunk)exitedWreck=escapeShip;escapeShip=null;escapeRoute.Clear();worker.BoardingWalk(false);scanAt=0f;}
         }
     }

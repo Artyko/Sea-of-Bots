@@ -95,7 +95,7 @@ public static class NavalArmorMath
         return basePower>2f?Math.Min(basePower,2.15f+residualPower*.72f):
             Math.Min(Math.Max(1.05f,basePower*1.35f),1.05f+residualPower*.72f);
     }
-    public static float InternalBlastWorldRadius(float basePower,float residualPower){float calibreRadius=basePower>6f?1.45f:basePower>2f?1.10f:.65f;float retained=basePower>.001f?Math.Max(0,Math.Min(1,residualPower/basePower)):0;return calibreRadius*(.85f+.25f*retained);}
+    public static float InternalBlastWorldRadius(float basePower,float residualPower,float nominalRadiusMetres=0f){float calibreRadius=nominalRadiusMetres>0f?nominalRadiusMetres:basePower>6f?1.45f:basePower>2f?1.10f:.65f;float retained=basePower>.001f?Math.Max(0,Math.Min(1,residualPower/basePower)):0;return calibreRadius*(.85f+.25f*retained);}
     public static float InternalBlastRadiusMultiplier(float basePower,float residualPower)
     {return basePower>2f?Math.Min(1.75f,1.35f+Math.Max(0f,residualPower)*.075f):Math.Min(1.32f,1.10f+Math.Max(0f,residualPower)*.12f);}
     public static float InternalFireChance(float basePower,float residualPower)

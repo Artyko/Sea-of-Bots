@@ -20,7 +20,7 @@ public sealed class NavalFloodStorage
    }
    float fraction=tankArea/(dx*dz),tankHeight=tankArea>0?tankHeightArea/tankArea:0;
    bottoms[i,0]=0;tops[i,0]=tankHeight;fractions[i,0]=fraction;
-   bottoms[i,1]=.575f-ship.HoldFloor;tops[i,1]=.825f-ship.HoldFloor;
+   bottoms[i,1]=(ship.Bismarck?.825f-.28f/ship.Scale:.575f)-ship.HoldFloor;tops[i,1]=.825f-ship.HoldFloor;
    float hole=Overlap(x-dx*.5f,x+dx*.5f,-ship.StairWidth*.5f-.025f,ship.StairWidth*.5f+.025f)*Overlap(z-dz*.5f,z+dz*.5f,-3,.5f)/(dx*dz);
    fractions[i,1]=1-hole;
    bottoms[i,2]=.825f-ship.HoldFloor;tops[i,2]=bottoms[i,2]+tankHeight;fractions[i,2]=fraction;

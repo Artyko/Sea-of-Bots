@@ -78,7 +78,7 @@ public partial class NavalStations
     // Range feasibility only; yaw acquisition is the helmsman's separate responsibility.
     public bool CanReachRange(Vector3 point)
     {
-        if(hull.Definition.CapitalShip&&MainBatteryCombatAvailable){Vector3 d=point-boat.position;float flat=new Vector2(d.x,d.z).magnitude;if(flat<=NavalCapitalLayout.Range&&NavalEngagementRange.BallisticReach(flat,d.y,NavalCapitalLayout.Speed))return true;}
+        if(hull.Definition.CapitalShip&&MainBatteryCombatAvailable){Vector3 d=point-boat.position;float flat=new Vector2(d.x,d.z).magnitude;if(flat<=CapitalRange&&NavalEngagementRange.BallisticReach(flat,d.y,CapitalSpeed))return true;}
         for(int gun=0;gun<GunCount;gun++)if(Functional(gun+1))
         {
             Vector3 delta=point-barrels[gun].TransformPoint(new Vector3(0f,0f,hull.Definition.GunMuzzleZ));

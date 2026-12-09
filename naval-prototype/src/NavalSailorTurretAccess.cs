@@ -12,13 +12,13 @@ public partial class NavalRepairSailor
     public bool CapitalSeated {get{return capitalStage==3;}}
     private void ClearCapitalAccess(NavalStations controls)
     {
-        if(capitalSlot>=0){home=capitalStage==4?feet:NavalTurretAccessLayout.Approach(hull.Definition,capitalSlot);controls.RequestCapitalAccess(capitalSlot,false);}
+        if(capitalSlot>=0){home=capitalStage==4?feet:NavalTurretAccessLayout.Approach(hull.Definition,capitalSlot);if(controls!=null)controls.RequestCapitalAccess(capitalSlot,false);}
         route.Clear();returning=changingPost=false;escapePending=false;
         capitalSlot=-1;capitalStage=0;capitalStep=0;capitalPath.Clear();SetMainBatterySeated(false);Walking(false,0);
     }
     public void TickCapitalStation(NavalStations controls,int slot,float dt)
     {
-        if(robot==null||!robot.IsAlive())return;
+        if(robot==null||!robot.IsAlive()||Rescuing)return;
         if(stranded){ClearCapitalAccess(controls);return;}
         Vector3 seat=controls.CapitalSeat(slot),approach=NavalTurretAccessLayout.Approach(hull.Definition,slot);
         if(capitalStage==4){TickCapitalExit(controls,dt);return;}
@@ -45,7 +45,7 @@ public partial class NavalRepairSailor
     public void TickCapitalExit(NavalStations controls,float dt)
     {
         if(capitalStage==0)return;
-        if(robot==null||!robot.IsAlive()||stranded){ClearCapitalAccess(controls);return;}
+        if(robot==null||!robot.IsAlive()||stranded||Rescuing){ClearCapitalAccess(controls);return;}
         int slot=capitalSlot;controls.RequestCapitalAccess(slot,true);SetMainBatterySeated(false);
         if(capitalStage==1){ClearCapitalAccess(controls);return;}
         if(capitalStage==3){feet=controls.CapitalSeat(slot);HoldPosition();if(!controls.CapitalDoorReady(slot))return;}
@@ -60,9 +60,29 @@ public partial class NavalRepairSailor
     private bool FollowCapitalPath(float dt)
     {
         if(capitalStep>=capitalPath.Count){Walking(false,dt);return true;}
-        Vector3 goal=capitalPath[capitalStep];float before=boat.TransformVector(goal-feet).magnitude;
-        Vector3 ladderAxis=capitalSlot==3?NavalTurretAccessLayout.ToShip(hull.Definition,3,new Vector3(NavalTurretAccessLayout.XLadderOut,0,0)):Vector3.zero;
-        bool xLadderGoal=capitalSlot==3&&new Vector2(goal.x-ladderAxis.x,goal.z-ladderAxis.z).sqrMagnitude<.00001f;
+        Vector3 goal=capitalPath[capitalStep];
+        bool yLanding=capitalStage==4&&capitalSlot==4&&capitalStep==capitalPath.Count-1;
+        if(yLanding&&!Supported(goal))
+        {
+            if(Time.time>=capitalRetry)
+            {
+                capitalRetry=Time.time+.75f;
+                Vector3 pad=NavalTurretAccessLayout.Approach(hull.Definition,4);
+                for(int i=1;i<=5;i++)
+                {
+                    Vector3 alternative=pad+Vector3.forward*(i*.45f/hull.WorldScale);
+                    if(!Supported(alternative)||!ClearBody(alternative)||!NavigationClear(feet,alternative))continue;
+                    capitalPath[capitalStep]=alternative;
+                    break;
+                }
+            }
+            HoldPosition();Walking(false,dt);
+            return false;
+        }
+        float before=boat.TransformVector(goal-feet).magnitude;
+        bool usesXLadder=capitalSlot==3&&!hull.Definition.Bismarck;
+        Vector3 ladderAxis=usesXLadder?NavalTurretAccessLayout.ToShip(hull.Definition,3,new Vector3(NavalTurretAccessLayout.XLadderOut,0,0)):Vector3.zero;
+        bool xLadderGoal=usesXLadder&&new Vector2(goal.x-ladderAxis.x,goal.z-ladderAxis.z).sqrMagnitude<.00001f;
         if(xLadderGoal&&new Vector2(goal.x-feet.x,goal.z-feet.z).magnitude*hull.WorldScale<2.4f)
         {feet=Vector3.MoveTowards(feet,goal,2.4f*dt/hull.WorldScale);HoldPosition();}
         else Move(goal,dt,capitalStep==capitalPath.Count-1);
@@ -75,17 +95,20 @@ public partial class NavalRepairSailor
         bool exteriorEnd=capitalStage==4&&capitalStep==capitalPath.Count-1&&NavalPhysicsQueries.HasLocalSupport(hull,feet);
         float horizontalTolerance=exteriorEnd?NavigationRadius+1.25f:descending?NavigationRadius+.2f:.16f;
         if(exteriorEnd)heightTolerance=.4f;
-        bool verticalX=capitalSlot==3&&capitalStep>0&&
+        if(capitalSlot==4&&capitalStage==4&&capitalStep==capitalPath.Count-2)
+        {horizontalTolerance=.38f;heightTolerance=.45f;}
+        if(yLanding){horizontalTolerance=.45f;heightTolerance=.35f;}
+        bool verticalX=usesXLadder&&capitalStep>0&&
             new Vector2(goal.x-capitalPath[capitalStep-1].x,goal.z-capitalPath[capitalStep-1].z).sqrMagnitude<.00001f&&
             Mathf.Abs(goal.y-capitalPath[capitalStep-1].y)*hull.WorldScale>.15f;
         if(verticalX){horizontalTolerance=.12f;heightTolerance=.08f;}
         // Align on the ladder before advancing to a vertical segment. Broad
         // descending-tread tolerances otherwise left the capsule outside grip range.
-        bool nextVerticalX=capitalSlot==3&&capitalStep+1<capitalPath.Count&&
+        bool nextVerticalX=usesXLadder&&capitalStep+1<capitalPath.Count&&
             new Vector2(goal.x-capitalPath[capitalStep+1].x,goal.z-capitalPath[capitalStep+1].z).sqrMagnitude<.00001f&&
             Mathf.Abs(goal.y-capitalPath[capitalStep+1].y)*hull.WorldScale>.15f;
         if(nextVerticalX){horizontalTolerance=.12f;heightTolerance=.15f;}
-        if(new Vector2(delta.x,delta.z).sqrMagnitude<horizontalTolerance*horizontalTolerance&&Mathf.Abs(delta.y)<heightTolerance){capitalStep++;capitalStuck=0;return capitalStep>=capitalPath.Count;}
+        if(new Vector2(delta.x,delta.z).sqrMagnitude<horizontalTolerance*horizontalTolerance&&Mathf.Abs(delta.y)<heightTolerance&&(!yLanding||exteriorEnd&&!hull.DeckGapAt(feet,NavigationRadius))){capitalStep++;capitalStuck=0;return capitalStep>=capitalPath.Count;}
         capitalStuck=NavalRouteProgress.Step(capitalStuck,before,delta.magnitude,dt,false,false);
         if(capitalStuck>6f){
             capitalStuck=0;Debug.Log("[NavalPrototype] Turret hatch path blocked: ship="+boat.name+" slot="+capitalSlot+" stage="+capitalStage+" feet="+feet+" target="+goal);

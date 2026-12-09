@@ -16,6 +16,7 @@ public sealed class NavalAntiAircraft : MonoBehaviour
 {
     private sealed class Mount
     {
+        public int Calibre,NextTube,Shots;
         public Vector3 Post;
         public Transform Pivot,Barrel;
         public NavalRepairableMechanism Mechanism;
@@ -31,6 +32,8 @@ public sealed class NavalAntiAircraft : MonoBehaviour
     private NavalStations controls;
     private int playerMount=-1,nearbyMount=-1;
     private float warmup=.5f,bulletInterval=.06f;
+    internal static float RangeFor(int calibre)
+    {return calibre==105?1450f:calibre==37?680f:calibre==20?460f:540f;}
     public string Diagnostics
     {
         get
@@ -40,7 +43,7 @@ public sealed class NavalAntiAircraft : MonoBehaviour
             {
                 var m=mounts[i];
                 result.Append(" mount=").Append(i+1).Append(" functional=").Append(m.Mechanism.Functional)
-                    .Append(" assigned=").Append(m.CrewId).Append(" manned=").Append(m.Manned);
+                    .Append(" assigned=").Append(m.CrewId).Append(" manned=").Append(m.Manned).Append(" shots=").Append(m.Shots);
             }
             return result.ToString();
         }
@@ -61,7 +64,7 @@ public sealed class NavalAntiAircraft : MonoBehaviour
             Debug.Log("[NavalPrototype] Mindspace AA profile: warmup="+warmup+" interval="+bulletInterval);
             break;
         }
-        mounts=new Mount[hull.Definition.CapitalShip?4:hull.Definition.Destroyer?2:3];
+        mounts=new Mount[hull.Definition.Bismarck?16:hull.Definition.CapitalShip?4:hull.Definition.Destroyer?2:3];
         float scale=hull.WorldScale;
         for(int i=0;i<mounts.Length;i++)
         {
@@ -74,26 +77,36 @@ public sealed class NavalAntiAircraft : MonoBehaviour
             Vector3 basePoint=new Vector3(x,hull.Definition.WeatherDeck,z);
             float approach=hull.Definition.Destroyer?(z>0?-1f:1f):1f;
             var mount=new Mount{Post=basePoint+new Vector3(0f,0f,approach*1.18f)/scale,BaseYaw=side*90f,Yaw=side*90f,Pitch=20f};
-            if(hull.Definition.CapitalShip)
+            if(hull.Definition.Bismarck)
+            {
+                mount.Calibre=i<8?105:i<12?37:20;
+                basePoint=NavalBismarckLayout.AA(i,hull.Definition);
+                mount.Post=NavalBismarckLayout.AAPost(i,hull.Definition);
+            }
+            else if(hull.Definition.CapitalShip)
             {
                 basePoint=new Vector3(side*1.32f,i<2?NavalRaisedBridge.Top(hull.Definition):NavalCapitalAADeck.Top(hull.Definition),
                     i<2?NavalRaisedBridge.Center(hull.Definition):NavalCapitalAADeck.Z);
                 mount.Post=basePoint+Vector3.forward*(1.0f/scale);
             }
             int start=hull.Voxels.Count;
-            const float lift=.32f;
-            hull.AddDecorationBox(transform,metal,basePoint+Vector3.up*.12f/scale,new Vector3(.66f,.40f,.64f)/scale,true);
-            hull.AddDecorationBox(transform,metal,basePoint+Vector3.up*(.55f+lift*.5f)/scale,new Vector3(.21f,.94f+lift,.22f)/scale,true);
-            for(int leg=-1;leg<=1;leg+=2)
-                hull.AddDecorationBox(transform,metal,basePoint+new Vector3(leg*.27f,.13f,-.10f)/scale,new Vector3(.33f,.23f,.26f)/scale,false);
-            mount.Pivot=new GameObject("AA machine gun").transform;
-            mount.Pivot.SetParent(transform,false);mount.Pivot.localPosition=basePoint+Vector3.up*(1.12f+lift)/scale;
-            mount.Barrel=new GameObject("AA barrel pivot").transform;mount.Barrel.SetParent(mount.Pivot,false);
-            hull.AddDecorationBox(mount.Barrel,metal,new Vector3(0,0,-.05f)/scale,new Vector3(.26f,.24f,.61f)/scale,false);
-            hull.AddDecorationBox(mount.Barrel,metal,new Vector3(0,.015f,.63f)/scale,new Vector3(.105f,.105f,.88f)/scale,false);
-            hull.AddDecorationBox(mount.Barrel,metal,new Vector3(0,.015f,1.09f)/scale,new Vector3(.15f,.15f,.13f)/scale,false);
-            hull.AddDecorationBox(mount.Barrel,accent,new Vector3(.24f,-.055f,-.04f)/scale,new Vector3(.29f,.24f,.38f)/scale,false);
-            hull.AddDecorationBox(mount.Barrel,accent,new Vector3(0,-.035f,-.42f)/scale,new Vector3(.15f,.15f,.27f)/scale,false);
+            if(hull.Definition.Bismarck)BuildBismarckMount(mount,basePoint,metal,accent);
+            else
+            {
+                const float lift=.32f;
+                hull.AddDecorationBox(transform,metal,basePoint+Vector3.up*.12f/scale,new Vector3(.66f,.40f,.64f)/scale,true);
+                hull.AddDecorationBox(transform,metal,basePoint+Vector3.up*(.55f+lift*.5f)/scale,new Vector3(.21f,.94f+lift,.22f)/scale,true);
+                for(int leg=-1;leg<=1;leg+=2)
+                    hull.AddDecorationBox(transform,metal,basePoint+new Vector3(leg*.27f,.13f,-.10f)/scale,new Vector3(.33f,.23f,.26f)/scale,false);
+                mount.Pivot=new GameObject(mount.Calibre>0?mount.Calibre+" mm AA":"AA machine gun").transform;
+                mount.Pivot.SetParent(transform,false);mount.Pivot.localPosition=basePoint+Vector3.up*(1.12f+lift)/scale;
+                mount.Barrel=new GameObject("AA barrel pivot").transform;mount.Barrel.SetParent(mount.Pivot,false);
+                hull.AddDecorationBox(mount.Barrel,metal,new Vector3(0,0,-.05f)/scale,new Vector3(.26f,.24f,.61f)/scale,false);
+                hull.AddDecorationBox(mount.Barrel,metal,new Vector3(0,.015f,.63f)/scale,new Vector3(.105f,.105f,.88f)/scale,false);
+                hull.AddDecorationBox(mount.Barrel,metal,new Vector3(0,.015f,1.09f)/scale,new Vector3(.15f,.15f,.13f)/scale,false);
+                hull.AddDecorationBox(mount.Barrel,accent,new Vector3(.24f,-.055f,-.04f)/scale,new Vector3(.29f,.24f,.38f)/scale,false);
+                hull.AddDecorationBox(mount.Barrel,accent,new Vector3(0,-.035f,-.42f)/scale,new Vector3(.15f,.15f,.27f)/scale,false);
+            }
             var cells=hull.Voxels.GetRange(start,hull.Voxels.Count-start);
             foreach(var cell in cells){cell.Metallic=true;if(cell.transform.parent!=transform)cell.MovableEquipment=true;}
             mount.Cells=cells;mount.Anchors=new System.Collections.Generic.List<NavalHullVoxel>();
@@ -111,6 +124,47 @@ public sealed class NavalAntiAircraft : MonoBehaviour
             Debug.Log("[NavalPrototype] AA installed: ship="+hull.Root.name+" mount="+(i+1)+" post="+mount.Post+" cells="+cells.Count+" anchors="+mount.Anchors.Count+" deck_supports="+mount.DeckSupports.Count);
         }
     }
+    private void BuildBismarckMount(Mount mount,Vector3 station,Material armor,Material trim)
+    {
+        float q=hull.WorldScale;
+        bool heavy=mount.Calibre==105;
+        bool medium=mount.Calibre==37;
+        float lift=heavy?1.52f:medium?1.19f:1.20f;
+        Vector3 footprint=heavy?new Vector3(2.6f,.24f,2.4f):new Vector3(1.12f,.18f,1.08f);
+        hull.AddVoxel(transform,armor,station+Vector3.up*(footprint.y*.5f/q),footprint/q,false,true);
+        Vector3 baseSize=heavy?new Vector3(1.05f,1.19f,1.05f):new Vector3(.35f,.86f,.36f);
+        hull.AddVoxel(transform,armor,station+Vector3.up*((footprint.y+baseSize.y*.5f)/q),baseSize/q,false,true);
+        mount.Pivot=new GameObject(mount.Calibre+" mm AA").transform;
+        mount.Pivot.SetParent(transform,false);
+        mount.Pivot.localPosition=station+Vector3.up*(lift/q);
+        mount.Barrel=new GameObject("AA cradle").transform;
+        mount.Barrel.SetParent(mount.Pivot,false);
+        AADetail(mount.Pivot,armor,new Vector3(0,-.24f,-.35f),heavy?new Vector3(2.55f,.52f,1.75f):new Vector3(1.05f,.24f,.83f));
+        AADetail(mount.Pivot,trim,new Vector3(0,.14f,-.80f),heavy?new Vector3(2.35f,1.22f,.24f):new Vector3(.80f,.58f,.12f));
+        for(int side=-1;side<=1;side+=2)
+        {
+            AADetail(mount.Pivot,armor,new Vector3(side*(heavy?1.06f:.38f),.18f,-.16f),
+                heavy?new Vector3(.22f,1.27f,1.56f):new Vector3(.12f,.38f,.62f));
+            AADetail(mount.Pivot,trim,new Vector3(side*(heavy?1.16f:.49f),-.29f,-.41f),
+                heavy?new Vector3(.38f,.16f,.66f):new Vector3(.28f,.14f,.38f));
+        }
+        int tubes=heavy||medium?2:1;
+        float centreSpacing=heavy?.51f:medium?.26f:0f;
+        float length=heavy?3.5f:medium?1.98f:1.38f;
+        float diameter=heavy?.22f:medium?.12f:.09f;
+        for(int tube=0;tube<tubes;tube++)
+        {
+            float x=tubes==1?0f:(tube==0?-centreSpacing:centreSpacing);
+            AADetail(mount.Barrel,trim,new Vector3(x,0f,-.34f),new Vector3(diameter*2.35f,diameter*1.95f,.56f));
+            AADetail(mount.Barrel,armor,new Vector3(x,0f,length*.18f),new Vector3(diameter*1.55f,diameter*1.55f,length*.44f));
+            AADetail(mount.Barrel,armor,new Vector3(x,0f,length*.69f),new Vector3(diameter,diameter,length*.62f));
+            AADetail(mount.Barrel,trim,new Vector3(x,0f,length*.96f),new Vector3(diameter*1.35f,diameter*1.35f,.115f));
+        }
+    }
+
+    private void AADetail(Transform parent,Material surface,Vector3 metres,Vector3 size)
+    {hull.AddVoxel(parent,surface,metres/hull.WorldScale,size/hull.WorldScale,false,false);}
+
     private static void Pose(Mount mount)
     {
         mount.Pivot.localRotation=Quaternion.Euler(0,mount.Yaw,0);
@@ -127,7 +181,8 @@ public sealed class NavalAntiAircraft : MonoBehaviour
             if(Time.time>=m.ReviewAt)
             {
                 m.ReviewAt=Time.time+.10f;
-                m.HasAim=raid.AimAtAircraft(transform,m.Pivot.position,m.BaseYaw,out m.Aim,out m.AimRange);
+                m.HasAim=raid.AimAtAircraft(transform,m.Pivot.position,m.BaseYaw,out m.Aim,out m.AimRange,RangeFor(m.Calibre),
+                    m.Calibre==105?1f:m.Calibre>0?.05f:1f);
             }
             if(!m.HasAim)return;
             Vector3 local=transform.InverseTransformDirection(m.Aim-m.Pivot.position);
@@ -145,13 +200,18 @@ public sealed class NavalAntiAircraft : MonoBehaviour
         if(m.FiringSince<0f||Time.time-m.LastTrigger>.15f)m.FiringSince=Time.time;
         m.LastTrigger=Time.time;
         if(Time.time<m.NextShot)return;
-        m.NextShot=Time.time+bulletInterval;
-        float spread=Mathf.Lerp(1.8f,4.8f,Mathf.InverseLerp(100f,540f,range));
+        m.NextShot=Time.time+(m.Calibre==105?.92f:m.Calibre==37?bulletInterval*1.45f:bulletInterval);
+        m.Shots++;
+        float portion=Mathf.InverseLerp(100f,RangeFor(m.Calibre),range);
+        float spread=m.Calibre==105?Mathf.Lerp(.6f,1.55f,portion):m.Calibre>0?Mathf.Lerp(1.25f,3.8f,portion):Mathf.Lerp(1.8f,4.8f,portion);
         Vector2 jitter=new Vector2(Random.Range(-1f,1f),Random.Range(-1f,1f))*spread;
         Vector3 direction=Quaternion.Euler(jitter.x,jitter.y,0f)*m.Barrel.forward;
-        Vector3 muzzle = m.Barrel.position+m.Barrel.forward*1.19f;
+        float muzzleLength=m.Calibre==105?3.55f:m.Calibre==37?2.02f:m.Calibre==20?1.42f:1.19f;
+        float muzzleSide=(m.NextTube++%2==0?-1f:1f)*(m.Calibre==105?.51f:m.Calibre==37?.26f:0f);
+        Vector3 muzzle=m.Barrel.position+m.Barrel.forward*muzzleLength+m.Barrel.right*muzzleSide;
         NavalAudio.Play(NavalSound.Flak, muzzle);
-        raid.FireAA(muzzle,direction);
+        if(m.Calibre==105)raid.FireHeavyAA(muzzle,direction,Mathf.Clamp(range,35f,RangeFor(m.Calibre)));
+        else raid.FireAA(muzzle,direction,RangeFor(m.Calibre));
     }
     public bool TickPlayer(FirstPersonMover player,NavalAirRaid raid,bool allowed)
     {
@@ -257,6 +317,7 @@ public sealed class NavalAntiAircraft : MonoBehaviour
 
 public partial class NavalCrewController
 {
+    private readonly int[] bismarckAirGroups=new int[8];
     private void AssignAirDefense(bool emergency)
     {
         var world=NavalTestWorld.Active;
@@ -264,26 +325,57 @@ public partial class NavalCrewController
         if(battery==null)return;
         battery.ResetCrewStatus();
         if(world==null||!world.DefendsAgainstRaid(hull)||world.AirRaid==null||!world.AirRaid.HasAircraft)return;
-        int occupied=0,limit=NavalStandbyWaterPolicy.AALimit(emergency,battery.Count);
+        bool grouped=hull.Definition.Bismarck;
+        int occupied=0,limit=NavalStandbyWaterPolicy.AALimit(emergency,grouped?8:battery.Count);
+        if(grouped)
+        {
+            int free=0;
+            for(int i=0;i<crew.Length;i++)if(assigned[i]<0&&Free(i))free++;
+            limit=Mathf.Min(emergency?4:8,Mathf.Max(0,free-(hull.HasRepairDemand?(emergency?4:2):0)));
+            int count=0;
+            for(int group=0;group<8&&count<limit;group++)
+            {
+                int mount=NavalBismarckLayout.AAGroupMount(group);
+                if(!battery.Available(mount))mount^=2;
+                if(battery.Available(mount))bismarckAirGroups[count++]=mount;
+            }
+            for(int group=0;group<count;group++)for(int i=0;i<crew.Length;i++)
+                if(assigned[i]<0&&roles[i]==400+bismarckAirGroups[group]&&Free(i))
+                {assigned[i]=roles[i];bismarckAirGroups[group]=-1;break;}
+            for(int group=0;group<count;group++)
+            {
+                int mount=bismarckAirGroups[group];if(mount<0)continue;
+                int index=NearestAirDefenseHand(battery.Post(mount),mount,true);
+                if(index>=0)assigned[index]=400+mount;
+            }
+            return;
+        }
         for(int mount=0;mount<battery.Count&&occupied<limit;mount++)
         {
             if(!battery.Available(mount))continue;
-            int selected=-1;float best=float.PositiveInfinity;
-            Vector3 post=hull.Root.TransformPoint(battery.Post(mount));
-            for(int i=0;i<crew.Length;i++)
-            {
-                if(assigned[i]>=0||!Free(i))continue;
-                if(roles[i]==400+mount){selected=i;break;}
-                float distance=(crew[i].transform.position-post).sqrMagnitude;
-                if(distance<best){best=distance;selected=i;}
-            }
+            int selected=NearestAirDefenseHand(battery.Post(mount),mount,false);
             if(selected>=0){assigned[selected]=400+mount;occupied++;}
         }
+    }
+
+    private int NearestAirDefenseHand(Vector3 localPost,int mount,bool preferDeck)
+    {
+        int selected=-1;float best=float.PositiveInfinity;
+        Vector3 post=hull.Root.TransformPoint(localPost);
+        for(int i=0;i<crew.Length;i++)
+        {
+            if(assigned[i]>=0||!Free(i))continue;
+            if(roles[i]==400+mount)return i;
+            float distance=(crew[i].transform.position-post).sqrMagnitude;
+            if(preferDeck&&workers[i].CarriedPosition.y<hull.Definition.WeatherDeck-.10f)distance+=900f;
+            if(distance<best){best=distance;selected=i;}
+        }
+        return selected;
     }
     private bool TickAirDefenseHand(int index,float dt)
     {
         int role=assigned[index];
-        if(role<400||role>=404)return false;
+        if(role<400||stations.AirDefense==null||role>=400+stations.AirDefense.Count)return false;
         var battery=stations.AirDefense;
         Vector3 post=battery.Post(role-400);
         var worker=workers[index];
@@ -295,6 +387,15 @@ public partial class NavalCrewController
         {
             worker.AnchorAtPost(post);
             battery.TickOperator(role-400,NavalTestWorld.Active.AirRaid,dt);
+            if(hull.Definition.Bismarck)
+            {
+                int paired=(role-400)^2;
+                if(battery.Available(paired))
+                {
+                    battery.SetOperator(paired,crew[index],true);
+                    battery.TickOperator(paired,NavalTestWorld.Active.AirRaid,dt);
+                }
+            }
         }
         return true;
     }

@@ -89,6 +89,37 @@ class BoxMergerChecks
         Check(NavalBoxHitResolver.Resolve(input,joined[0].Cells,1.8f,.5f,.5f,.001f)==1,"ray face maps right cell");
         Check(NavalBoxHitResolver.Resolve(input,joined[0].Cells,1f,.5f,.5f,.001f)==0,"shared edge tie deterministic");
         Check(NavalBoxHitResolver.Resolve(input,joined[0].Cells,20f,20f,20f,.001f)<0,"invalid contact is rejected instead of damaging a distant voxel");
+        // Warship floor rows are built through repeated float centre/extent
+        // conversions. Adjacent columns can disagree on their transverse faces.
+        full.Clear();
+        for(int x=0;x<8;x++)for(int z=0;z<12;z++)
+        {
+            float y=(x%2==0?.14f:.1400006f),offset=z%2==0?0f:.0000004f;
+            full.Add(Box(full.Count,x*.20f,y,z*.17f+offset,.20f,.05f,.17f));
+        }
+        int original=merger.Build(full,0,.000002f).Count;
+        var normalized=NavalColliderFaces.Normalize(full,.000002f);
+        Check(merger.Build(normalized,0,.000002f).Count==1&&original>1,"rounded transverse faces compact into one actual floor slab");
+        Check(full[12].MinY!=normalized[12].MinY,"original geometry remains available to hit resolution");
+        input.Clear();
+        const int hole=3*12+4;
+        for(int i=0;i<normalized.Count;i++)if(i!=hole)input.Add(normalized[i]);
+        var patched=merger.Build(input,0,.000002f);
+        var removed=full[hole];
+        float hx=(removed.MinX+removed.MaxX)*.5f,hy=(removed.MinY+removed.MaxY)*.5f,hz=(removed.MinZ+removed.MaxZ)*.5f;
+        Check(MergedDistance(patched,hx,hy,hz)>.001,"missing deck voxel is a true physical opening");
+        foreach(var proxy in patched)
+        {
+            Check(!proxy.Cells.Contains(hole),"source mapping never includes the missing voxel");
+            foreach(int id in proxy.Cells)
+            {
+                var physical=full[id];
+                Check(NavalBoxHitResolver.Resolve(full,proxy.Cells,(physical.MinX+physical.MaxX)*.5f,
+                    (physical.MinY+physical.MaxY)*.5f,(physical.MinZ+physical.MaxZ)*.5f,.001f)==id,
+                    "normalized proxy resolves to the exact original voxel");
+            }
+        }
+        Console.WriteLine("PASS: rounded deck fixture "+original+" -> 1 collider, with exact source mapping after damage.");
         Console.WriteLine("PASS: exact unions through 140 damaged/overlapping fixtures, exhaustive hole occupancy, closest-point/sphere overlap equivalence, first ray hits, restoration and precise source mapping; 256 intact cells -> 1 box.");
     }
 }

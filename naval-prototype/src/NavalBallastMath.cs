@@ -201,6 +201,12 @@ public static class NavalBallastLayout
     public static float Surface(float x,float z,float floor,NavalShipDefinition ship)
     {
         if(ship.Destroyer)return ship.HoldFloor; // reservoirs lie under the walking floor
+        if(ship.Bismarck)return floor;
+        return TankSurface(x,z,floor,ship);
+    }
+    internal static float TankSurface(float x,float z,float floor,NavalShipDefinition ship)
+    {
+        if(ship.Destroyer)return ship.HoldFloor;
         Dimensions d=For(ship);if(Math.Abs(x)<d.X-d.Width*.5f||Math.Abs(x)>d.X+d.Width*.5f||Math.Abs(z)<d.InnerZ||Math.Abs(z)>d.Z+d.Length*.5f)return floor;
         int step=Math.Max(1,Math.Min(d.Steps,1+(int)((Math.Abs(z)-d.InnerZ)/(d.RampRun/ship.Scale/d.Steps))));
         return floor+d.Height*step/(d.Steps*ship.Scale);

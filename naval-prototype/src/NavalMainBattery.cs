@@ -224,6 +224,7 @@ public partial class NavalStations
 
     public void TickMainBattery(Transform target,Vector3 targetVelocity,float dt,int crewReady)
     {
+        if(hull.Definition.Bismarck)TickBismarckDirectors(target,dt);
         if(capitalTurrets!=null){TickCapitalBattery(target,targetVelocity,dt);return;}
         mainCrewReady=crewReady;mainTargetInArc=false;mainTargetSolution=false;mainTargetRange=-1f;
         if(mainTurret==null||crewReady<1||!MainBatteryFunctional||mainAmmunition<=0)return;

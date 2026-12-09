@@ -5,16 +5,29 @@ public sealed class NavalOceanNormals
 {
     private readonly int count;
     private readonly NavalSurfaceNormal[] normals;
-    public NavalOceanNormals(int size){count=size;normals=new NavalSurfaceNormal[size*size];}
+    private readonly int[] previous,next;
+    public NavalOceanNormals(int size)
+    {
+        count=size;
+        normals=new NavalSurfaceNormal[size*size];
+        previous=new int[size];next=new int[size];
+        for(int i=0;i<size;i++){previous[i]=Math.Max(0,i-1);next[i]=Math.Min(size-1,i+1);}
+    }
     private static NavalSurfaceNormal Unit(float x,float y,float z)
-    {float length=(float)Math.Sqrt(x*x+y*y+z*z);return new NavalSurfaceNormal{X=x/length,Y=y/length,Z=z/length};}
+    {float inverse=1f/(float)Math.Sqrt(x*x+y*y+z*z);return new NavalSurfaceNormal{X=x*inverse,Y=y*inverse,Z=z*inverse};}
     public void Build(float[] heights,float spacing)
     {
-        for(int z=0;z<count;z++)for(int x=0;x<count;x++)
+        float edgeGradient=1f/spacing,centerGradient=edgeGradient*.5f;
+        for(int z=0;z<count;z++)
         {
-            int left=Math.Max(0,x-1),right=Math.Min(count-1,x+1),back=Math.Max(0,z-1),front=Math.Min(count-1,z+1);
-            normals[z*count+x]=Unit(-(heights[z*count+right]-heights[z*count+left])/((right-left)*spacing),1,
-                -(heights[front*count+x]-heights[back*count+x])/((front-back)*spacing));
+            int row=z*count,back=previous[z]*count,front=next[z]*count;
+            float normalZ=z==0||z==count-1?edgeGradient:centerGradient;
+            for(int x=0;x<count;x++)
+            {
+                float normalX=x==0||x==count-1?edgeGradient:centerGradient;
+                normals[row+x]=Unit((heights[row+previous[x]]-heights[row+next[x]])*normalX,1f,
+                    (heights[back+x]-heights[front+x])*normalZ);
+            }
         }
     }
     public NavalSurfaceNormal At(int index){return normals[index];}

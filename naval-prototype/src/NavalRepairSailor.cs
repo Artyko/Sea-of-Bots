@@ -121,7 +121,18 @@ public partial class NavalRepairSailor : MonoBehaviour
     public NavalSailorRescue RescueComponent {get{if(cachedRescue==null)cachedRescue=GetComponent<NavalSailorRescue>();return cachedRescue;}}
     public string RescueStatus {get{NavalSailorRescue rescue=RescueComponent;return rescue!=null?rescue.Status:"Rescuing";}}
     public void BeginRescue()
-    {RestoreStepHeight();combatReturnPending=false;Release();route.Clear();returning=false;changingPost=false;stranded=false;Defending=false;Assaulting=false;Rescuing=true;if(gait!=null)gait.enabled=false;robot.DisableAI();}
+    {
+        RestoreStepHeight();
+        Rescuing=true;
+        if(CapitalReserved)ClearCapitalAccess(NavalStations.ForShip(boat));
+        Release();
+        route.Clear();returning=changingPost=stranded=Defending=Assaulting=false;
+        combatReturnPending=escapePending=movingInWater=StationDutyProtected=FinalAttackDuty=false;
+        ledgeWaypoints=0;yieldUntil=passageWorkUntil=hopTime=unsupportedFallSpeed=0f;
+        navigationRecovery.Reset();movementWatchdog.Reset();
+        if(gait!=null)gait.enabled=false;
+        robot.DisableAI();
+    }
     public void JoinCrew(NavalHull ship,NavalStructure frame)
     {
         var oldControls=NavalStations.ForShip(boat);
@@ -371,9 +382,16 @@ public partial class NavalRepairSailor : MonoBehaviour
         // Stair treads are repairable access structure even between deck levels.
         if(NavalShipRoutes.InStairwell(new NavalWalkPoint(cell.LocalCenter.x,cell.LocalCenter.y,cell.LocalCenter.z),hull.Definition)&&
            Mathf.Abs(cell.LocalCenter.y-feet.y)*hull.WorldScale<2.5f&&new Vector2(cell.LocalCenter.x-feet.x,cell.LocalCenter.z-feet.z).magnitude*hull.WorldScale<3f)return true;
-        foreach(float deck in new float[]{hull.Floor,.825f,hull.Definition.WeatherDeck,hull.Definition.HelmDeck})
-            if(Mathf.Abs(feet.y-deck)*hull.WorldScale<.6f&&cell.LocalCenter.y>=deck-.3f&&cell.LocalCenter.y<=deck+.01f&&new Vector2(cell.LocalCenter.x-feet.x,cell.LocalCenter.z-feet.z).magnitude*hull.WorldScale<3f)return true;
-        return false;
+        Vector3 position=cell.LocalCenter;
+        float range=3f/hull.WorldScale;
+        if(new Vector2(position.x-feet.x,position.z-feet.z).sqrMagnitude>=range*range)return false;
+        float tolerance=.6f/hull.WorldScale;
+        return IsWalkwayDeck(position.y,hull.Floor,tolerance)||IsWalkwayDeck(position.y,.825f,tolerance)||
+            IsWalkwayDeck(position.y,hull.Definition.WeatherDeck,tolerance)||IsWalkwayDeck(position.y,hull.Definition.HelmDeck,tolerance);
+    }
+    private bool IsWalkwayDeck(float cellY,float deck,float tolerance)
+    {
+        return Mathf.Abs(feet.y-deck)<tolerance&&cellY>=deck-.3f&&cellY<=deck+.01f;
     }
     private bool ProtectedFiringGunner(){
         if(hull.CombatCritical)return false;
@@ -409,6 +427,7 @@ public partial class NavalRepairSailor : MonoBehaviour
         finally { activeWorkPointSearch = previous; }
     }
 
+    private readonly List<int> repairNeighbors=new List<int>();
     private void FindLeakCore()
     {
         feet=boat.InverseTransformPoint(robot.transform.position-Vector3.up*footOffset);
@@ -420,9 +439,11 @@ public partial class NavalRepairSailor : MonoBehaviour
         bool activeFire=hull.Fire!=null&&hull.Fire.HasFire;
         bool pumpDemand=hull.Bilge!=null&&hull.Bilge.Functional&&hull.Bilge.WantsOperator;
         foreach(NavalHullVoxel cell in hull.GetDamagedVoxels())
-            if((cell.HydraulicShell||cell.InternalBarrier||cell.RepairableEquipment||IsWalkwayHole(cell))&&(cell.Missing||cell.Detached)&&cell.RepairClaim==null&&(cell.RepairMechanism==null||cell.RepairMechanism.CanRepair))
+            if((cell.Missing||cell.Detached)&&cell.RepairClaim==null&&(cell.RepairMechanism==null||cell.RepairMechanism.CanRepair))
             {
-                if(!structure.CanRestoreCell(cell))continue;
+                float retry;if(retryAfter.TryGetValue(cell,out retry)&&Time.time<retry)continue;
+                bool walkway=!cell.HydraulicShell&&!cell.InternalBarrier&&!cell.RepairableEquipment;
+                if(walkway&&!IsWalkwayHole(cell)||!structure.CanRestoreCell(cell))continue;
                 if(cell.RepairableEquipment&&NavalMaintenancePriority.DeferEquipment(
                     cell.RepairMechanism!=null&&cell.RepairMechanism.IsCannon,cell.RepairMechanism!=null&&cell.RepairMechanism.IsPump,activeFire,pumpDemand&&!(hull.CrewCannonRepairAllowed&&cell.RepairMechanism!=null&&cell.RepairMechanism.IsCannon),cell.RepairMechanism!=null&&cell.RepairMechanism.IsSteamMain))continue;
                 if(cell.RepairMechanism!=null&&cell.RepairMechanism.IsCannon&&
@@ -431,11 +452,10 @@ public partial class NavalRepairSailor : MonoBehaviour
                 float priority=cell.RepairableEquipment?.001f:NavalLeakPriority.Score(cell.InflowRate,cell.LastWetAt,cell.LastWetFlow,Time.time);
                 if(hull.BoilerProtection!=null&&hull.BoilerProtection.IsPanel(cell))priority=Mathf.Max(priority,hull.SteamMachinery!=null&&hull.SteamMachinery.PropulsionFloodEmergency?1f:.1f);
                 if(hull.SteamMachinery!=null&&hull.SteamMachinery.PropulsionFloodEmergency&&cell.HydraulicShell&&Mathf.Abs(cell.LocalCenter.z-NavalSteamLayout.BoilerZFor(hull.Definition))<1.5f)priority*=3f;
-                if(priority<=0f&&IsWalkwayHole(cell))priority=.2f;
+                if(priority<=0f&&(walkway||IsWalkwayHole(cell)))priority=.2f;
                 if(priority<=0f)continue;
                 float targetY=NavalRepairSite.Floor(cell.LocalCenter.y,hull.Floor);
                 priority=NavalRepairRoutes.Priority(priority,NavalRepairRoutes.TravelCost(feet.x,feet.y,feet.z,cell.LocalCenter.x,targetY,cell.LocalCenter.z));
-                float retry;if(retryAfter.TryGetValue(cell,out retry)&&Time.time<retry)continue;
                 bool reserved=false;
                 foreach(NavalRepairSailor worker in hull.RepairWorkers)
                     if(worker!=null&&worker!=this&&worker.HasJob&&(worker.JobPoint-cell.LocalCenter).sqrMagnitude*hull.WorldScale*hull.WorldScale<NavalRepairPatchMath.RadiusMetres*NavalRepairPatchMath.RadiusMetres){reserved=true;break;}
@@ -445,24 +465,28 @@ public partial class NavalRepairSailor : MonoBehaviour
         candidates.Sort(compareCandidates);
         Vector3 workPoint=Vector3.zero;
         int checkedSites=0;testedRepairSites.Clear();
+        bool canWorkFromFeet=candidates.Count>0&&RepairFooting(feet);
         foreach(NavalHullVoxel candidate in candidates)
         {
             bool duplicate=false;foreach(Vector3 tested in testedRepairSites)
                 if((candidate.LocalCenter-tested).sqrMagnitude*hull.WorldScale*hull.WorldScale<.75f*.75f){duplicate=true;break;}
             if(duplicate)continue;
             if(checkedSites++>=12)break;
-            if(RepairFooting(feet)&&ReachFrom(feet,candidate))
+            if(canWorkFromFeet&&ReachFrom(feet,candidate))
             {workPoint=feet;if(CloserRepairer(candidate,workPoint))continue;selected=candidate;break;}
             if(FindWorkPoint(candidate,out workPoint)){if(CloserRepairer(candidate,workPoint))continue;selected=candidate;break;}
             // The leaking centre may be behind an edge or above the reachable belt.
             // Work on a reachable damaged neighbour whose patch covers that centre.
             if(candidate.HydraulicShell){
                 int neighbourChecks=0;
-                foreach(var neighbour in hull.GetDamagedVoxels()){
+                var damaged=hull.GetDamagedVoxels();
+                hull.QueryRepairNeighbors(candidate.LocalCenter,repairNeighbors);
+                foreach(int index in repairNeighbors){
+                    var neighbour=damaged[index];
                     if(neighbour==candidate||!neighbour.HydraulicShell||neighbour.RepairClaim!=null||!structure.CanRestoreCell(neighbour)||
                        !NavalRepairPatchMath.Within(neighbour.LocalCenter.x-candidate.LocalCenter.x,neighbour.LocalCenter.y-candidate.LocalCenter.y,neighbour.LocalCenter.z-candidate.LocalCenter.z,hull.WorldScale))continue;
                     if(neighbourChecks++>=8)break;
-                    if(RepairFooting(feet)&&ReachFrom(feet,neighbour)){workPoint=feet;selected=neighbour;break;}
+                    if(canWorkFromFeet&&ReachFrom(feet,neighbour)){workPoint=feet;selected=neighbour;break;}
                     if(FindWorkPoint(neighbour,out workPoint)){selected=neighbour;break;}
                 }
                 if(selected!=null){if(CloserRepairer(selected,workPoint)){selected=null;continue;}break;}
@@ -524,10 +548,10 @@ public partial class NavalRepairSailor : MonoBehaviour
         offset=boat.TransformPoint(local)-hand;
         return NavalRepairSite.WithinReach(offset.x,offset.y,offset.z);
     }
-    private bool RepairFooting(Vector3 point){
-        if(Supported(point))return true;
+    private bool RepairFooting(Vector3 point,bool gapChecked=false){
+        if(Supported(point,gapChecked))return true;
         if(NavalStairRepairSites.Flight(new NavalWalkPoint(point.x,point.y,point.z),hull.Definition)<0)return false;
-        if(hull.DeckGapAt(point,NavigationRadius))return false;
+        if(!gapChecked&&hull.DeckGapAt(point,NavigationRadius))return false;
         // Three live support probes reject a missing tread or an unsupported side edge.
         float width=NavigationRadius*.7f/hull.WorldScale;
         return NavalPhysicsQueries.HasLocalSupport(hull,point)&&
@@ -538,8 +562,27 @@ public partial class NavalRepairSailor : MonoBehaviour
     {
         Vector3 hand,offset;
         return InsideWalkingDeck(point)&&!RejectedPoint(hole,point)&&RepairReachVector(point,hole,out hand,out offset)&&
-            RepairFooting(point)&&!hull.DeckGapAt(point,NavigationRadius)&&ClearBody(point)&&
-            RepairSightClear(hand,offset,CannonRepairTarget(hole));
+            ClearRepairFootprint(point)&&RepairSightClear(hand,offset,CannonRepairTarget(hole));
+    }
+
+    private readonly Dictionary<Vector3,bool> repairFootprints=new Dictionary<Vector3,bool>();
+    private ulong repairFootprintSearch;
+    private bool ClearRepairFootprint(Vector3 point)
+    {
+        if(activeWorkPointSearch==0)
+            return !hull.DeckGapAt(point,NavigationRadius)&&RepairFooting(point,true)&&ClearBody(point);
+        if(repairFootprintSearch!=activeWorkPointSearch)
+        {
+            repairFootprints.Clear();
+            repairFootprintSearch=activeWorkPointSearch;
+        }
+        bool clear;
+        if(!repairFootprints.TryGetValue(point,out clear))
+        {
+            clear=!hull.DeckGapAt(point,NavigationRadius)&&RepairFooting(point,true)&&ClearBody(point);
+            repairFootprints.Add(point,clear);
+        }
+        return clear;
     }
     private static readonly float[] destroyerRepairOffsets={0f,-1.2f,1.2f,-2.2f,2.2f};
     private bool FindWorkPoint(NavalHullVoxel hole,out Vector3 point)
@@ -753,10 +796,12 @@ public partial class NavalRepairSailor : MonoBehaviour
             if(goal.y>surface+.1f){Append(NavalSupplyRoutes.Plan(new NavalWalkPoint(feet.x,feet.y,feet.z),new NavalWalkPoint(goal.x,surface,goal.z),hull.Definition));route.Add(goal);return;}
         }
         var currentWalk=new NavalWalkPoint(feet.x,feet.y,feet.z);var goalWalk=new NavalWalkPoint(goal.x,goal.y,goal.z);
+        System.Collections.Generic.List<NavalWalkPoint> director;
+        if(NavalBismarckDirectorDeck.TryRoute(currentWalk,goalWalk,hull.Definition,out director)){Append(director);return;}
         // Raised stations own their access paths. Generic ledge recovery must not
         // replace a nine-metre AA ladder with a vertical step under the platform.
         if(NavalCapitalAADeck.Upper(goalWalk,hull.Definition)||NavalCapitalAADeck.Upper(currentWalk,hull.Definition)||
-           NavalRaisedBridge.Upper(goalWalk,hull.Definition)||NavalRaisedBridge.Flight(currentWalk,hull.Definition)){
+           NavalRaisedBridge.Upper(goalWalk,hull.Definition)||NavalRaisedBridge.Upper(currentWalk,hull.Definition)||NavalRaisedBridge.Flight(currentWalk,hull.Definition)){
             Append(hull.Definition.Destroyer?NavalDestroyerLiveRoutes.Plan(hull,currentWalk,goalWalk):NavalSupplyRoutes.Plan(currentWalk,goalWalk,hull.Definition));return;
         }
         if(TryPlanLedgeRecovery(goal))return;
@@ -969,13 +1014,13 @@ public partial class NavalRepairSailor : MonoBehaviour
         HoldPosition();Vector3 offset=boat.TransformVector(destination-feet);
         // Controller skin and deck roll keep feet slightly above a flat route plane.
         // Do not spend the movement budget pushing down into that supporting floor.
-        if(!movingInWater&&hopTime<=0f&&!NavigationStairs(feet)&&!NavigationStairs(destination)&&
+        bool stairs=NavigationStairs(feet)||NavigationStairs(destination);
+        if(!movingInWater&&hopTime<=0f&&!stairs&&
            Mathf.Abs(destination.y-feet.y)*hull.WorldScale<.65f&&HasStableFooting())
             offset=Vector3.ProjectOnPlane(offset,boat.up);
         Vector3 look=offset;look.y=0f;
         if(look.sqrMagnitude>0.01f)robot.transform.rotation=Quaternion.RotateTowards(robot.transform.rotation,Quaternion.LookRotation(look),720f*dt);
         float alignment=look.sqrMagnitude>0.01f?Mathf.Clamp01(Vector3.Dot(robot.transform.forward,look.normalized)):1f;
-        bool stairs=NavalShipRoutes.InStairwell(new NavalWalkPoint(feet.x,feet.y,feet.z),hull.Definition)||NavalShipRoutes.InStairwell(new NavalWalkPoint(destination.x,destination.y,destination.z),hull.Definition);
         float wanted=NavalCrewMovement.TargetSpeed(DeckWalkSpeed,alignment,offset.magnitude,finalPoint,stairs);
         bool escapeBurst=Time.time<recoveryDashUntil&&!stairs;
         if(escapeBurst&&!movingInWater){wanted*=2f;moveSpeed=wanted;}
@@ -996,7 +1041,8 @@ public partial class NavalRepairSailor : MonoBehaviour
         {
             Vector3 proposed=feet+localStep;
             bool currentGap,proposedGap;
-            hull.DeckGapsAlongStep(feet,proposed,NavigationRadius,out currentGap,out proposedGap);
+            using(NavalPerformance.Measure(NavalPerfArea.CrewDeckGap))
+                hull.DeckGapsAlongStep(feet,proposed,NavigationRadius,out currentGap,out proposedGap);
             if(!currentGap)deckGapEscape=false;
             else if(!deckGapEscape&&Time.time>=deckGapRetryAt)
             {
@@ -1018,7 +1064,8 @@ public partial class NavalRepairSailor : MonoBehaviour
         if(controller!=null&&controller.enabled)
         {
             NavalCrewPassage.Prepare(controller);
-            movementContacts=controller.Move(step+Vector3.down*.3f*dt);
+            using(NavalPerformance.Measure(NavalPerfArea.CrewControllerMove))
+                movementContacts=controller.Move(step+Vector3.down*.3f*dt);
         }
         else robot.transform.position+=step;
         feet=boat.InverseTransformPoint(robot.transform.position-Vector3.up*footOffset);

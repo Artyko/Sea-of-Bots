@@ -8,12 +8,23 @@ public static class NavalCapitalLayout
 {
     public const int Turrets=5,CalibreMm=305;
     public const float BridgeZ=3.30f,Power=7.8f,Speed=125f,Range=850f,Reload=30f,Radius=.72f;
+    public static Vector3 Mount(NavalShipDefinition ship,int slot){return ship.Bismarck?NavalBismarckLayout.MainMount(slot):Mount(slot);}
+    public static float TurretRise(NavalShipDefinition ship,int slot){return ship.Bismarck?NavalBismarckLayout.MainRise(slot):TurretRise(slot);}
+    public static float BaseYaw(NavalShipDefinition ship,int slot){return ship.Bismarck?(slot<2?0f:180f):BaseYaw(slot);}
+    public static bool Bears(NavalShipDefinition ship,int slot,float yaw)
+    {return ship.Bismarck?Math.Abs(NavalBroadsideMath.Delta(BaseYaw(ship,slot),yaw))<140f:Bears(slot,yaw);}
+    public static string Name(NavalShipDefinition ship,int slot){return ship.Bismarck?NavalBismarckLayout.MainName(slot):Name(slot);}
     public static float SecondaryZ(int gun){float[] z={-3.1f,-1.4f,0f,3f};return z[Math.Min(3,gun/2)];}
     public static Vector3 Mount(int slot){Vector3[] p={new Vector3(0,0,4.4f),new Vector3(-1.4f,0,1.7f),new Vector3(1.4f,0,1.7f),new Vector3(0,0,-4.20f),new Vector3(0,0,-5.35f)};return p[Math.Max(0,Math.Min(4,slot))];}
     public static float TurretRise(int slot){return slot==3?.55f:0f;}
     public static float MinimumPitch(int slot){return slot==3?-6f:-12f;}
     public static Vector3 PlayerStart(NavalShipDefinition ship){return new Vector3(.90f,ship.WeatherDeck,-.65f);}
     public static Vector3 ServicePoint(NavalShipDefinition ship,int slot){
+        if(ship.Bismarck)
+        {
+            Vector3 mount=Mount(ship,slot);
+            return new Vector3(slot<2?.92f:-.92f,ship.WeatherDeck,mount.z);
+        }
         Vector3[] posts={new Vector3(.90f,0,4f),new Vector3(-.40f,0,1.7f),new Vector3(.40f,0,1.7f),new Vector3(.90f,0,-3.70f),new Vector3(.90f,0,-5f)};
         Vector3 p=posts[Math.Max(0,Math.Min(4,slot))];p.y=ship.WeatherDeck;return p;
     }
@@ -30,7 +41,7 @@ public static class NavalCapitalLayout
         Vector3 ramp=Mount(3);b.Add(new Block(ramp.x-.95f-m,ramp.x-.43f+m,ramp.z-.20f-m,ramp.z+.20f+m));
         b.Add(new Block(-ship.StairWidth*.5f-m,ship.StairWidth*.5f+m,-3.15f,.65f));
         float bridge=NavalRaisedBridge.HalfWidth(ship)+.08f/ship.Scale;
-        b.Add(new Block(-bridge-m,bridge+m,BridgeZ-.50f-m,BridgeZ+.50f+m));
+        b.Add(new Block(-bridge-m,bridge+m,BridgeZ-.50f-NavalRaisedBridge.CapitalVestibuleExtension-m,BridgeZ+.50f+m));
         b.Add(new Block(-1.14f-m,-.76f+m,.20f-m,.60f+m));
         b.Add(new Block(-1.14f-m,-.76f+m,-2.2f-m,-1.8f+m));
         foreach(float z in new[]{3.42f,-3.40f})b.Add(new Block(.65f-m,1.05f+m,z-.06f-m,z+.06f+m));
@@ -78,10 +89,20 @@ public static class NavalCapitalLayout
     public static List<NavalWalkPoint> Route(NavalWalkPoint start,List<NavalWalkPoint> planned,NavalShipDefinition ship){
         if(!ship.CapitalShip||planned.Count==0)return planned;var result=new List<NavalWalkPoint>();var previous=start;var blocks=Blocks(ship);
         for(int i=0;i<planned.Count;i++){var p=planned[i];bool weather=previous.Y>=ship.WeatherDeck-.005f&&p.Y>=ship.WeatherDeck-.005f&&Math.Abs(previous.Y-p.Y)<.08f;
-            bool inBridge=Math.Abs(p.X)<.3f&&Math.Abs(p.Z-BridgeZ)<.35f;
-            bool fromBridge=Math.Abs(previous.X)<.3f&&Math.Abs(previous.Z-BridgeZ)<.35f;
-            if(weather&&fromBridge){var exit=new NavalWalkPoint(0,ship.WeatherDeck,BridgeZ-.90f);result.Add(exit);previous=exit;}
-            if(weather&&inBridge){var entry=new NavalWalkPoint(0,ship.WeatherDeck,BridgeZ-.90f);Segment(result,previous,entry,ship,blocks);result.Add(p);}
+            bool inBridge=NavalRaisedBridge.CapitalVestibule(p,ship)||Math.Abs(p.X)<.3f&&Math.Abs(p.Z-BridgeZ)<.35f;
+            bool fromBridge=NavalRaisedBridge.CapitalVestibule(previous,ship)||Math.Abs(previous.X)<.3f&&Math.Abs(previous.Z-BridgeZ)<.35f;
+            var lane=new NavalWalkPoint(0,ship.WeatherDeck,NavalRaisedBridge.CapitalVestibuleLane(ship));
+            if(weather&&fromBridge&&inBridge){result.Add(lane);result.Add(p);}
+            else if(weather&&fromBridge){
+                var exit=new NavalWalkPoint(0,ship.WeatherDeck,BridgeZ-.90f);
+                result.Add(lane);result.Add(exit);
+                if(Clear(p,p,ship,blocks)||i==planned.Count-1)Segment(result,exit,p,ship,blocks);
+                else {previous=exit;continue;}
+            }
+            else if(weather&&inBridge){
+                var entry=new NavalWalkPoint(0,ship.WeatherDeck,BridgeZ-.90f);
+                Segment(result,previous,entry,ship,blocks);result.Add(lane);result.Add(p);
+            }
             else if(weather){if(i<planned.Count-1&&!Clear(p,p,ship,blocks))continue;Segment(result,previous,p,ship,blocks);}
             else result.Add(p);previous=p;
         }

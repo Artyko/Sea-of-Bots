@@ -18,7 +18,9 @@ public static class NavalDestroyerDesign {
   foreach(float z in new[]{41f,-33f,-43f})list.Add(new Box("102 mm gun",4,0,(z>25?Forecastle:MainDeck)+.65f,z,1.8f,1.3f,1.8f));
   list.Add(new Box("Bridge footprint",5,0,Forecastle+1.7f,33,7f,3.4f,4.6f));return list;
  }
- public static float HalfWidth(float z){float a=Math.Abs(z);if(z>35)return Beam*.5f*Math.Max(.22f,(Length*.5f-z)/(Length*.5f-35));if(a>43)return Beam*.5f*Math.Max(.35f,(Length*.5f-a)/(Length*.5f-43));return Beam*.5f;}
+ private const float BowTaperStart=35f,SternTaperStart=43f;
+ public static bool InFlatSide(float z){return z>=-SternTaperStart&&z<=BowTaperStart;}
+ public static float HalfWidth(float z){float a=Math.Abs(z);if(z>BowTaperStart)return Beam*.5f*Math.Max(.22f,(Length*.5f-z)/(Length*.5f-BowTaperStart));if(a>SternTaperStart)return Beam*.5f*Math.Max(.35f,(Length*.5f-a)/(Length*.5f-SternTaperStart));return Beam*.5f;}
  public static bool LowerClear(float ax,float az,float bx,float bz){
   var a=new NavalWalkPoint(ax,LowerDeck,az);var b=new NavalWalkPoint(bx,LowerDeck,bz);
   foreach(var box in Equipment())if(box.Kind<=1&&NavalSupplyRoutes.Hits(a,b,box.X-box.W*.5f-WalkRadius,box.X+box.W*.5f+WalkRadius,box.Z-box.D*.5f-WalkRadius,box.Z+box.D*.5f+WalkRadius))return false;

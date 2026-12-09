@@ -15,6 +15,10 @@ public static class NavalDestroyerLayout {
   return dy>=-.3f&&dy<=.7f;
  }
  public static bool ReachedRamp(float dx,float dy,float dz,float scale){return Math.Abs(dx)*scale<.82f&&Math.Abs(dz)*scale<.45f&&dy*scale>=-.25f&&dy*scale<.7f;}
+ // The capsule still rests on the adjacent tread while its centre is
+ // already over the pin. Advance only along a continuous flight.
+ public static bool TreadUnderCapsule(float dx,float dy,float dz,float stepHeight)
+ {return Math.Abs(dx)<.32f&&Math.Abs(dz)<.55f&&Math.Abs(dy)<.56f&&Math.Abs(stepHeight)>.025f&&Math.Abs(stepHeight)<.25f;}
  public static bool Stair(NavalWalkPoint p,NavalShipDefinition s){float x=p.X*s.Scale,z=p.Z*s.Scale;return Math.Abs(Math.Abs(x)-3.6f)<1.2f&&(Math.Abs(z-20.5f)<4.8f||Math.Abs(z+20.5f)<4.8f)&&p.Y>=s.HoldFloor-.05f&&p.Y<=s.WeatherDeck+.05f;}
  public static List<NavalWalkPoint> Route(NavalWalkPoint a,NavalWalkPoint b,NavalShipDefinition s,float stairZ=float.NaN,float laneSide=0,bool gunApproach=true){
   // Resume along the actual treads when a task changes midway through a flight.
@@ -70,8 +74,8 @@ public static class NavalDestroyerLayout {
    if(previous.Z>-43f/q&&p.Z<-43f/q)result.Add(new NavalWalkPoint(Math.Sign(p.X)*5.6f/q,p.Y,-42f/q));
   }result.Add(p);previous=p;}return result;
  }
- public static void Box(NavalHull h,Material m,Vector3 p,Vector3 worldSize,bool shell,bool solid,List<NavalHullVoxel> group){
-  Vector3 size=worldSize/h.WorldScale;int nx=Math.Max(1,(int)Math.Ceiling(worldSize.x/1f)),ny=Math.Max(1,(int)Math.Ceiling(worldSize.y/1f)),nz=Math.Max(1,(int)Math.Ceiling(worldSize.z/1f));
+ public static void Box(NavalHull h,Material m,Vector3 p,Vector3 worldSize,bool shell,bool solid,List<NavalHullVoxel> group,float panelMetres=1f){
+  Vector3 size=worldSize/h.WorldScale;int nx=Math.Max(1,(int)Math.Ceiling(worldSize.x/panelMetres)),ny=Math.Max(1,(int)Math.Ceiling(worldSize.y/panelMetres)),nz=Math.Max(1,(int)Math.Ceiling(worldSize.z/panelMetres));
   for(int x=0;x<nx;x++)for(int y=0;y<ny;y++)for(int z=0;z<nz;z++){
    Vector3 unit=new Vector3(size.x/nx,size.y/ny,size.z/nz),at=p+new Vector3((x+.5f)/nx*size.x-size.x*.5f,(y+.5f)/ny*size.y-size.y*.5f,(z+.5f)/nz*size.z-size.z*.5f);
    var c=h.AddVoxel(h.Root,m,at,unit,shell,solid);c.Metallic=true;c.Flammable=false;if(group!=null)group.Add(c);

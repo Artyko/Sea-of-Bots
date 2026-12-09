@@ -8,7 +8,7 @@ public static class NavalCrewDeckSafety
         // of its centre. Checking only HalfWidth(z) accepted a route corner at
         // z=4.31 whose forward shoulder intersected the narrower z=4.5 belt.
         float half=Math.Min(ship.HullHalfWidth(z),Math.Min(ship.HullHalfWidth(z-margin),ship.HullHalfWidth(z+margin)));
-        return Math.Abs(z)<=BoatDimensions.HalfLength-margin&&Math.Abs(x)<=half-margin;
+        return Math.Abs(z)<=ship.HullHalfLength-margin&&Math.Abs(x)<=half-margin;
     }
     public static bool Inside(float x,float z,float halfWidth,float scale,float radius)
     {

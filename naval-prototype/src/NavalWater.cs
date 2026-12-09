@@ -24,7 +24,8 @@ public class NavalWater : MonoBehaviour
     private NavalOceanNormals normalField;
     private float[] heights;
     private readonly List<Vector3> surfaceNormals=new List<Vector3>(28000);
-    private const float Spacing = 3f;
+    private float Spacing=3f;
+    private bool centreLargeHull;
     private float Half {get{return (Count-1)*.5f;}}
     private float nextMeshAt;
     private bool renderedHeightReady;private float renderedOriginX,renderedOriginZ;
@@ -42,9 +43,11 @@ public class NavalWater : MonoBehaviour
     public float BuildMilliseconds { get; private set; }
     private float simulationTime;
 
-    public void Initialize(bool convoy)
+    public void Initialize(bool convoy,bool largeHull=false)
     {
-        Count = convoy ? 81 : 101;
+        Count = convoy||largeHull ? 81 : 101;
+        centreLargeHull=largeHull;
+        Spacing=largeHull?3.75f:3f;
         waveField = new NavalWaveField(Count);
         normalField = new NavalOceanNormals(Count);
         heights = new float[Count*Count];
@@ -166,8 +169,9 @@ public class NavalWater : MonoBehaviour
         // every frame; only visual mesh uploads are paced more conservatively.
         nextMeshAt=Time.time+1f/(laptop?12f:30f);nextMeshFrame=Time.frameCount+(laptop?3:1);
         buildWatch.Restart();
-        float offsetX = Mathf.Floor((Focus.x - transform.position.x) / 40f) * 40f;
-        float offsetZ = Mathf.Floor((Focus.z - transform.position.z) / 40f) * 40f;
+        Vector3 focus=centreLargeHull?boat.position:Focus;
+        float offsetX = GridOrigin(focus.x-transform.position.x);
+        float offsetZ = GridOrigin(focus.z-transform.position.z);
         Vector3 waterPosition=transform.position,boatPosition=boat.position;
         Matrix4x4 toBoat=boat.worldToLocalMatrix;
         waveField.Prepare(-Half*Spacing+offsetX,-Half*Spacing+offsetZ,Spacing,Amplitude,simulationTime);
@@ -261,12 +265,16 @@ public class NavalWater : MonoBehaviour
         { indices.Add(indices[i + 2] + frontVertices); indices.Add(indices[i + 1] + frontVertices); indices.Add(indices[i] + frontVertices); }
         mesh.Clear(); mesh.SetVertices(clippedVertices); mesh.SetTriangles(indices, 0, false);
         mesh.SetNormals(surfaceNormals);mesh.bounds=surfaceBounds;
-        if(distant!=null)using(NavalPerformance.Measure(NavalPerfArea.DistantOcean))distant.Refresh(Focus,simulationTime,Amplitude);
+        if(distant!=null)using(NavalPerformance.Measure(NavalPerfArea.DistantOcean))distant.Refresh(offsetX,offsetZ,simulationTime,Amplitude);
         buildWatch.Stop();BuildMilliseconds=(float)buildWatch.Elapsed.TotalMilliseconds;
             }
     }
 
     internal float EdgeHeight(int gridX,int gridZ){return heights[gridZ*Count+gridX];}
+
+    internal static float GridOrigin(float position,bool centered)
+    {float cell=position/40f;return Mathf.Floor(centered?cell+.5f:cell)*40f;}
+    private float GridOrigin(float position){return GridOrigin(position,centreLargeHull);}
 
     public Vector3 EdgeNormal(int gridX,int gridZ)
     {
@@ -296,22 +304,26 @@ public class NavalWater : MonoBehaviour
         // Subtract the convex hull mask. Emit only disjoint outside pieces at each plane.
         for (int plane = 0; plane < clipPlanes && polygon.Count >= 3; plane++)
         {
+            if(bismarckClip&&Distance(va,plane)<0f&&Distance(vb,plane)<0f&&Distance(vc,plane)<0f)continue;
             Split(polygon, plane);
             Emit(outside, boat);
             polygon.Clear(); polygon.AddRange(inside);
         }
         // Remaining polygon lies inside the boat below the rim and is intentionally discarded.
     }
-    private bool ironcladClip;
+    private bool ironcladClip,bismarckClip;
     private int clipPlanes=5;
     private float clipRim=BoatDimensions.Rim;
+    private float clipHalfLength=BoatDimensions.HalfLength;
     private bool PrepareClip(Transform boat)
     {
         NavalSeaLadder equipment=boat.GetComponent<NavalSeaLadder>();
         clipDefinition=equipment!=null?equipment.Hull.Definition:null;
         ironcladClip=equipment!=null&&equipment.Hull.Definition.SteamPowered;
-        clipPlanes=!ironcladClip&&equipment!=null&&equipment.Hull.Definition.DeckCount>2?9:5;
+        bismarckClip=clipDefinition!=null&&clipDefinition.Bismarck;
+        clipPlanes=bismarckClip?5+NavalBismarckLayout.WaterSidePlanes-2:!ironcladClip&&equipment!=null&&equipment.Hull.Definition.DeckCount>2?9:5;
         clipRim=equipment!=null?equipment.Hull.Definition.RimY:BoatDimensions.Rim;
+        clipHalfLength=clipDefinition!=null?clipDefinition.HullHalfLength:BoatDimensions.HalfLength;
         waterToClip=boat.worldToLocalMatrix*transform.localToWorldMatrix;
         clipToWater=transform.worldToLocalMatrix*boat.localToWorldMatrix;
         Vector3 low=new Vector3(float.PositiveInfinity,float.PositiveInfinity,float.PositiveInfinity),high=-low;
@@ -321,11 +333,11 @@ public class NavalWater : MonoBehaviour
             low=Vector3.Min(low,p);high=Vector3.Max(high,p);
         }
         clipActive=low.x<BoatDimensions.HalfWidth&&high.x>-BoatDimensions.HalfWidth&&
-            low.z<BoatDimensions.HalfLength&&high.z>-BoatDimensions.HalfLength&&low.y<clipRim;
+            low.z<clipHalfLength&&high.z>-clipHalfLength&&low.y<clipRim;
         if(!clipActive)return false;
         // Limit the infinite downward mask to the actual ocean AABB, then project it back.
-        Vector3 maskLow=new Vector3(-BoatDimensions.HalfWidth,low.y-.001f,-BoatDimensions.HalfLength);
-        Vector3 maskHigh=new Vector3(BoatDimensions.HalfWidth,clipRim,BoatDimensions.HalfLength);
+        Vector3 maskLow=new Vector3(-BoatDimensions.HalfWidth,low.y-.001f,-clipHalfLength);
+        Vector3 maskHigh=new Vector3(BoatDimensions.HalfWidth,clipRim,clipHalfLength);
         clipMin=new Vector3(float.PositiveInfinity,float.PositiveInfinity,float.PositiveInfinity);clipMax=-clipMin;
         for(int corner=0;corner<8;corner++)
         {
@@ -341,16 +353,27 @@ public class NavalWater : MonoBehaviour
     private NavalShipDefinition clipDefinition;
     private float Distance(Vector3 p, int plane)
     {
+        if(bismarckClip&&(plane<2||plane>=5))return NavalBismarckLayout.WaterSideDistance(p.x,p.z,plane<2?plane:plane-3);
         switch (plane)
         {
             case 0: return p.x - (clipDefinition!=null?clipDefinition.HullHalfWidth(p.z):BoatDimensions.HalfWidth);
             case 1: return -p.x - (clipDefinition!=null?clipDefinition.HullHalfWidth(p.z):BoatDimensions.HalfWidth);
-            case 2: return p.z - BoatDimensions.HalfLength;
-            case 3: return -p.z - BoatDimensions.HalfLength;
+            case 2: return p.z - clipHalfLength;
+            case 3: return -p.z - clipHalfLength;
             case 4: return p.y - (clipDefinition!=null&&clipDefinition.Destroyer?clipDefinition.RimAt(p.z):clipRim);
             default: return NavalHullOutline.EndPlane(p.x,p.z,plane-5);
         }
     }
+    private bool CrossesTaper(float a,float b)
+    {
+        if(clipDefinition.Destroyer)
+        {
+            float scale=clipDefinition.Scale;
+            return !NavalDestroyerDesign.InFlatSide(a*scale)||!NavalDestroyerDesign.InFlatSide(b*scale);
+        }
+        return !NavalHullOutline.InFlatSteamSide(a)||!NavalHullOutline.InFlatSteamSide(b);
+    }
+
     private void Split(List<Vector3> source, int plane)
     {
         inside.Clear(); outside.Clear();
@@ -362,7 +385,9 @@ public class NavalWater : MonoBehaviour
             if ((previousDistance < 0f) != (currentDistance < 0f))
             {
                 float t = previousDistance / (previousDistance - currentDistance);
-                if(ironcladClip&&plane<2){float lo=0,hi=1;for(int n=0;n<18;n++){float mid=(lo+hi)*.5f;if((Distance(Vector3.Lerp(previous,current,mid),plane)<0)==(previousDistance<0))lo=mid;else hi=mid;}t=(lo+hi)*.5f;}
+                // On a flat amidships side the signed distance is affine.
+                // Keep the curved bow/stern solver at every tapered edge.
+                if(ironcladClip&&!bismarckClip&&plane<2&&CrossesTaper(previous.z,current.z)){float lo=0,hi=1;for(int n=0;n<18;n++){float mid=(lo+hi)*.5f;if((Distance(Vector3.Lerp(previous,current,mid),plane)<0)==(previousDistance<0))lo=mid;else hi=mid;}t=(lo+hi)*.5f;}
                 Vector3 intersection = Vector3.Lerp(previous, current, t);
                 inside.Add(intersection); outside.Add(intersection);
             }

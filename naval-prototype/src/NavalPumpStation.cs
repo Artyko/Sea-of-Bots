@@ -42,8 +42,10 @@ public partial class NavalBilgeSystem
  }
  private void BuildPumpStation(float floor,Material trim,Material metal)
  {
-  if(hull.Definition.Destroyer){
-   float q=hull.WorldScale;var pump=new NavalPumpStation{Post=new Vector3(NavalDestroyerAccess.PumpX/q,floor,NavalDestroyerAccess.PumpZ/q)};int begin=hull.Voxels.Count;
+  if(hull.Definition.Destroyer||hull.Definition.Bismarck){
+   float q=hull.WorldScale;var pump=new NavalPumpStation{Post=hull.Definition.Bismarck?
+       new Vector3(floor<=hull.Floor+.01f?1.35f:-1.35f,floor,(floor<=hull.Floor+.01f?-15f:17f)/q):
+       new Vector3(NavalDestroyerAccess.PumpX/q,floor,NavalDestroyerAccess.PumpZ/q)};int begin=hull.Voxels.Count;
    NavalDestroyerLayout.Box(hull,metal,pump.Post+new Vector3(0,.5f,-.9f)/q,new Vector3(1f,1f,1f),false,true,null);
    pump.Crank=new GameObject("Pump crank").transform;pump.Crank.SetParent(transform,false);pump.Crank.localPosition=pump.Post+new Vector3(0,1.1f,-.9f)/q;
    hull.AddDecorationBox(pump.Crank,trim,Vector3.zero,new Vector3(1.1f,.12f,.12f)/q,false);

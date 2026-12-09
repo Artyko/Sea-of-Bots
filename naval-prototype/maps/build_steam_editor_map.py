@@ -1,18 +1,21 @@
 """Generate the native open-ocean editor level for the steam era."""
 import copy
 import json
+import sys
 from pathlib import Path
 
 folder = Path(__file__).resolve().parent
 templates = json.loads((folder / 'editor-templates.json').read_text(encoding='utf-8-sig'))
 level = copy.deepcopy(templates['empty'])
+bismarck = '--bismarck' in sys.argv
+marker = 'NAVAL_BISMARCK_TRIAL_SURFACE' if bismarck else 'NAVAL_STEAM_OCEAN_SURFACE'
 level.update(
-    Title='Steam Ocean',
-    Description='Open sunny sea for the Naval Prototype steam era. No islands or shore obstacles.',
+    Title='Bismarck Trials' if bismarck else 'Steam Ocean',
+    Description='Bismarck sea trials with a Novik opponent and incoming air raids.' if bismarck else 'Open sunny sea for the Naval Prototype steam era. No islands or shore obstacles.',
     AuthorName='Kirill',
     ArenaIsHidden=True,
     WorkshopUploadID=0,
-    GeneratedUniqueID='93dcc5d2-f350-4be7-96f1-69ebc06cf297')
+    GeneratedUniqueID='9f426845-b7bf-47d1-8698-9d3315a5db36' if bismarck else '93dcc5d2-f350-4be7-96f1-69ebc06cf297')
 level['RootLevelObject']['Children']['$values'] = objects = []
 index = 0
 
@@ -47,8 +50,8 @@ def block(name, position, size, rgb, collision=True, transparent=False):
     field(obj, 'CustomInspectorBoolValues', 'DisableColliders', not collision)
     return obj
 
-block('NAVAL_STEAM_OCEAN_SURFACE', (0, 39.98, 0), (30000, 0.04, 30000), (0.055, 0.31, 0.46), False, True)
-block('Steam ocean seabed', (0, 4, 0), (30000, 2, 30000), (0.25, 0.31, 0.32))
+block(marker, (0, 39.98, 0), (30000, 0.04, 30000), (0.055, 0.31, 0.46), False, True)
+block('Steam ocean seabed', (0, -180 if bismarck else 4, 0), (30000, 2, 30000), (0.25, 0.31, 0.32))
 # The editor needs a physical playtest spawn, but it is kept far outside the
 # 450 m steam-ship encounter and is not part of the battlefield.
 block('Remote launch platform', (-450, 40, -450), (12, 2, 12), (0.24, 0.27, 0.29))
@@ -90,11 +93,11 @@ for category, values in changes.items():
     for name, value in values.items():
         field(lighting, category, name, value)
 
-target = folder / 'Steam Ocean.json'
+target = folder / ('Bismarck Trials.json' if bismarck else 'Steam Ocean.json')
 target.write_text(json.dumps(level, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
 assert len(objects) == 5
 assert len({obj['UniqueIndex'] for obj in objects}) == len(objects)
-assert sum(obj['Name'] == 'NAVAL_STEAM_OCEAN_SURFACE' for obj in objects) == 1
+assert sum(obj['Name'] == marker for obj in objects) == 1
 assert not any(obj['Name'].startswith('Island ') for obj in objects)
 assert all(min(obj['Transform']['Scale']['$values']) > 0 for obj in objects)
 print(f'Created native editor level: {target.name}; {len(objects)} objects; {target.stat().st_size:,} bytes')

@@ -96,18 +96,16 @@ public partial class NavalRepairSailor
         if(recoveryPhase==1){avoidanceAt=0;RecoverObstruction(target);if(escapePending)return RouteResult.Moving;}
 
         // A stale route must not pull a sailor vertically through an intact deck.
-        bool submergedRepair=final&&leak!=null&&NavalTestWorld.Active!=null&&NavalTestWorld.Active.WaterLevelAt(boat.TransformPoint(feet))>boat.TransformPoint(feet).y+2.6f;
+
         // Landings are part of a stair passage too. The old check only knew
         // about the sloping flight, so a sailor standing on a landing saw the
         // next point on the other deck and repeatedly rebuilt a valid route.
         // A point on the upper flight and a point on the lower flight are not
         // one continuous stair transition. Treating them as one suppressed the
         // stale-route rebuild and sent sailors vertically through the middle deck.
-        bool stairTransition=NavalStairTraffic.SamePassage(new NavalWalkPoint(feet.x,feet.y,feet.z),
-            new NavalWalkPoint(target.x,target.y,target.z),hull.Definition)||
-            NavalRaisedBridge.Flight(new NavalWalkPoint(feet.x,feet.y,feet.z),hull.Definition)&&NavalRaisedBridge.Flight(new NavalWalkPoint(target.x,target.y,target.z),hull.Definition);
-        if(!submergedRepair&&!stairTransition&&stairExitWaypoints==0&&ledgeWaypoints==0&&Time.time>=deckReplanAt&&Time.time>=deckRouteTrustedUntil&&Mathf.Abs(target.y-feet.y)*hull.WorldScale>1f&&
-           new Vector2(target.x-feet.x,target.z-feet.z).magnitude*hull.WorldScale<1.2f){
+        if(stairExitWaypoints==0&&ledgeWaypoints==0&&Time.time>=deckReplanAt&&Time.time>=deckRouteTrustedUntil&&
+           Mathf.Abs(target.y-feet.y)*hull.WorldScale>1f&&new Vector2(target.x-feet.x,target.z-feet.z).magnitude*hull.WorldScale<1.2f&&
+           NeedsVerticalRouteCheck(target,final)){
             deckReplanAt=Time.time+2f;Vector3 oldTarget=target,goal=route[route.Count-1];
             route.Clear();stuck=0;PlanTo(goal);
             if(route.Count==0)return RouteResult.Arrived;
@@ -135,6 +133,12 @@ public partial class NavalRepairSailor
                 target=route[0];final=false;break;
             }
         }
+        if(!final&&stairExitWaypoints==0&&ledgeWaypoints==0&&CanAdvanceDestroyerStairPin(target,route[1]))
+        {
+            route.RemoveAt(0);stuck=0f;
+            navigationRecovery.Reset();movementWatchdog.Reset();
+            return RouteResult.Moving;
+        }
         float before=boat.TransformVector(target-feet).magnitude;
         Move(target,dt,final);
         bool motionExpired=movementWatchdog.Step(dt,feet.x*hull.WorldScale,feet.y*hull.WorldScale,feet.z*hull.WorldScale);
@@ -147,9 +151,11 @@ public partial class NavalRepairSailor
         // an open deck waypoint.  The normal 1.12 m intermediate tolerance
         // advanced sailors while their capsule was still inside the jamb,
         // after which the lateral bypass drove them into the front armour.
-        bool preciseTower=NavalConningTowerLayout.DoorLane(new NavalWalkPoint(target.x,target.y,target.z),hull.Definition);
+        var walkTarget=new NavalWalkPoint(target.x,target.y,target.z);
+        bool directorStair=NavalBismarckDirectorDeck.Flight(walkTarget,hull.Definition);
+        bool preciseTower=NavalConningTowerLayout.DoorLane(walkTarget,hull.Definition)||NavalBismarckDirectorDeck.Upper(walkTarget,hull.Definition);
         bool reached=walkedOff||closeRepair||(NavalCapitalAADeck.Waypoint(target,hull.Definition)?NavalCapitalAADeck.Reached(feet,target,hull.WorldScale):stairExitWaypoints>0?NavalStairRecovery.Arrived(feet.x-target.x,feet.y-target.y,feet.z-target.z,hull.WorldScale):stairPoint&&!recovering?
-            (NavalRaisedBridge.Flight(new NavalWalkPoint(target.x,target.y,target.z),hull.Definition)?NavalRaisedBridge.ReachedFlight(feet.x-target.x,feet.y-target.y,feet.z-target.z,hull.WorldScale):hull.Definition.Destroyer?NavalDestroyerLayout.ReachedRamp(feet.x-target.x,feet.y-target.y,feet.z-target.z,hull.WorldScale):NavalWalkRoutes.Reached(feet.x-target.x,feet.y-target.y,feet.z-target.z,hull.WorldScale)):recovering?NavalLedgeRecoveryMath.Arrived(feet.x-target.x,feet.y-target.y,feet.z-target.z,hull.WorldScale):final&&returning?AtStation(target):NavalRouteArrival.ReachedWorld(feet.x-target.x,feet.y-target.y,feet.z-target.z,hull.WorldScale,final||preciseTower));
+            (directorStair||NavalRaisedBridge.Flight(walkTarget,hull.Definition)?NavalRaisedBridge.ReachedFlight(feet.x-target.x,feet.y-target.y,feet.z-target.z,hull.WorldScale):hull.Definition.Destroyer?NavalDestroyerLayout.ReachedRamp(feet.x-target.x,feet.y-target.y,feet.z-target.z,hull.WorldScale):NavalWalkRoutes.Reached(feet.x-target.x,feet.y-target.y,feet.z-target.z,hull.WorldScale)):recovering?NavalLedgeRecoveryMath.Arrived(feet.x-target.x,feet.y-target.y,feet.z-target.z,hull.WorldScale):final&&returning?AtStation(target):NavalRouteArrival.ReachedWorld(feet.x-target.x,feet.y-target.y,feet.z-target.z,hull.WorldScale,final||preciseTower));
         // A descending capsule spans several treads. Advance the route pin
         // without moving the body artificially; the controller walks to the next tread.
         if(!reached&&!final&&stairPoint&&!recovering&&route[1].y<target.y&&feet.y>=target.y&&
@@ -173,7 +179,7 @@ public partial class NavalRepairSailor
             boat.TransformVector(target-feet).sqrMagnitude<.65f*.65f&&Mathf.Abs(target.y-feet.y)*hull.WorldScale<.3f&&
             Mathf.Abs(route[1].y-feet.y)*hull.WorldScale<.3f&&ClearBody(route[1])&&NavigationWalkClear(feet,route[1]))
         {reached=true;motionExpired=false;movementWatchdog.Reset();}
-        if(reached&&final&&finishAtRepairReach&&leak!=null&&!CanReachLeak())reached=false;
+        if(reached&&final&&finishAtRepairReach&&leak!=null&&!closeRepair&&!CanReachLeak())reached=false;
         stuck=NavalRouteProgress.Step(stuck,before,boat.TransformVector(target-feet).magnitude,dt,reached,Time.time<passageWorkUntil);
         if(reached){motionExpired=false;movementWatchdog.Reset();}
         if(closeRepair)route.Clear();else if(reached){route.RemoveAt(0);if(recovering)ledgeWaypoints--;if(stairExitWaypoints>0){stairExitWaypoints--;if(stairExitWaypoints==0)lastStairExitSide=0;}}
@@ -187,6 +193,32 @@ public partial class NavalRepairSailor
         if(stairExitWaypoints==0&&stuck>.45f&&RecoverObstruction(target))return RouteResult.Moving;
         if(stuck>timeout){LogRouteBlock(target);return RouteResult.Blocked;}
         return route.Count==0?RouteResult.Arrived:RouteResult.Moving;
+    }
+    private bool CanAdvanceDestroyerStairPin(Vector3 target,Vector3 next)
+    {
+        if(!hull.Definition.Destroyer||movingInWater||hopTime>0f)return false;
+        float q=hull.WorldScale;
+        if(!NavalDestroyerLayout.TreadUnderCapsule((feet.x-target.x)*q,(feet.y-target.y)*q,(feet.z-target.z)*q,
+            (next.y-target.y)*q))return false;
+        var ship=hull.Definition;
+        return NavalDestroyerLayout.Stair(new NavalWalkPoint(target.x,target.y,target.z),ship)&&
+            NavalDestroyerLayout.Stair(new NavalWalkPoint(next.x,next.y,next.z),ship)&&
+            !hull.DeckGapAt(target,NavigationRadius)&&!hull.DeckGapAt(next,NavigationRadius)&&
+            NavalPhysicsQueries.HasLocalSupport(hull,feet)&&NavalPhysicsQueries.HasLocalSupport(hull,next);
+    }
+    private bool NeedsVerticalRouteCheck(Vector3 target,bool final)
+    {
+        var world=NavalTestWorld.Active;
+        if(final&&leak!=null&&world!=null)
+        {
+            Vector3 foot=boat.TransformPoint(feet);
+            if(world.WaterLevelAt(foot)>foot.y+2.6f)return false;
+        }
+        var start=new NavalWalkPoint(feet.x,feet.y,feet.z);
+        var end=new NavalWalkPoint(target.x,target.y,target.z);
+        var ship=hull.Definition;
+        return !NavalStairTraffic.SamePassage(start,end,ship)&&
+            !(NavalRaisedBridge.Flight(start,ship)&&NavalRaisedBridge.Flight(end,ship));
     }
     private void LogRouteBlock(Vector3 target){
         if(Time.time<blockLogAt)return;blockLogAt=Time.time+4f;

@@ -16,6 +16,21 @@ class ShellFuseChecks {
   Check(!NavalShellFuse.SeparateMetal(.8f,.8f,true),"One curved shell plate cannot count twice");
   Check(NavalShellFuse.SeparateMetal(.8f,.8f,false),"Real internal mechanism counts");
   Check(NavalShellFuse.SeparateMetal(2,2,true),"Next shell plate counts");
-  Console.WriteLine("PASS: calibre-specific AP arming, wood exclusion and same-plate seam rejection.");
+  Check(NavalAirBombFuse.IsEntrySeam(true,true,.1f,.8f),"Bomb ignores adjacent cells of its entry plate");
+  Check(!NavalAirBombFuse.IsEntrySeam(true,true,.45f,.8f),"A distinct layer close behind the entry can burst the bomb");
+  Check(!NavalAirBombFuse.IsEntrySeam(false,true,.1f,.8f),"Armor inside a ship cannot mask the next outer shell contact");
+  Check(!NavalAirBombFuse.IsEntrySeam(true,false,.1f,.3f),"Decks and internal barriers stay valid fuse obstructions");
+  var bomb=new NavalAirBombFuse();
+  var woodenEquipment=NavalShellFuse.ContactMaterial(false,false,true);
+  Check(!bomb.TryArm(woodenEquipment,5,false,0)&&!bomb.TryArm(woodenEquipment,5,true,1),
+        "Wooden deck and mechanisms never arm a bomb even after metal contact");
+  Check(!bomb.TryArm(NavalPenetrationMaterial.Iron,5,false,2)&&!bomb.Expired(10),"One metal plate leaves the bomb unarmed");
+  Check(bomb.TryArm(NavalPenetrationMaterial.Machinery,5,true,2.5f),"Distinct second metal arms the bomb");
+  Check(!bomb.Expired(4.49f)&&bomb.Expired(4.5f)&&bomb.LimitStep(4.25f,1f)==.25f,"A bomb gets exactly the shared two-second fuse");
+  Check(!bomb.TryArm(NavalPenetrationMaterial.Armor,5,true,4f)&&bomb.Expired(4.5f),"An armed bomb cannot reset the countdown");
+  var againstArmor=new NavalAirBombFuse();
+  Check(!againstArmor.TryArm(NavalPenetrationMaterial.Armor,0,false,2f),"Armor must be perforated");
+  Check(againstArmor.TryArm(NavalPenetrationMaterial.Armor,1,false,3f)&&againstArmor.Expired(5f),"Armor alone arms on perforation");
+  Console.WriteLine("PASS: heavy AP shell and bomb arming, wood exclusion, same-plate seams and bomb fuse timing.");
  }
 }

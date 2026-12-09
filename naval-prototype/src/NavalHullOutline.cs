@@ -2,6 +2,8 @@
 // Convex end taper shared by shell geometry, water clipping and active flood cells.
 public static class NavalHullOutline
 {
+    private const float SteamBowTaperStart=3.30f,SteamSternTaperStart=4.70f;
+    public static bool InFlatSteamSide(float z){return z>=-SteamSternTaperStart&&z<=SteamBowTaperStart;}
     public static float HalfWidth(float z,bool tapered,bool ironclad=false)
     {
         if(!tapered)return BoatDimensions.HalfWidth;
@@ -11,7 +13,7 @@ public static class NavalHullOutline
             // a long entrance forward, a rounded run aft and no rectangular
             // 24 m beam carried all the way to either end.
             const float beam=2.35f;
-            float start=z>=0?3.30f:4.70f,span=z>=0?2.70f:1.30f;
+            float start=z>=0?SteamBowTaperStart:SteamSternTaperStart,span=z>=0?2.70f:1.30f;
             float u=Math.Max(0,Math.Min(1,(Math.Abs(z)-start)/span));
             float smooth=u*u*(3-2*u);
             return beam-smooth*(z>=0?2.00f:.85f);

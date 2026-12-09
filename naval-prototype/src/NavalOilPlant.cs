@@ -6,19 +6,26 @@ public sealed partial class NavalSteamPlant {
  private readonly List<List<NavalHullVoxel>> oilBoilers=new List<List<NavalHullVoxel>>(),oilTurbines=new List<List<NavalHullVoxel>>(),oilShafts=new List<List<NavalHullVoxel>>(),oilStacks=new List<List<NavalHullVoxel>>();
  private readonly List<List<NavalHullVoxel>> oilDriveLines=new List<List<NavalHullVoxel>>();
  public int OilEngineerCount;
- public Vector3 OilEngineerPost(int i){return new Vector3((i==0?-3.0f:3.0f)/hull.WorldScale,hull.Floor,-27f/hull.WorldScale);}
+ public int OilWatchPosts {get{return hull.Definition.Bismarck?3:2;}}
+ public Vector3 OilEngineerPost(int i){if(hull.Definition.Bismarck)return new Vector3(i==1?1.73f:-1.73f,hull.Floor,(i-1)*3.1f);return new Vector3((i==0?-3.0f:3.0f)/hull.WorldScale,hull.Floor,-27f/hull.WorldScale);}
  private readonly List<List<NavalHullVoxel>> oilFuelTanks=new List<List<NavalHullVoxel>>(),oilFeeds=new List<List<NavalHullVoxel>>();
  private float oilEffectAt;
- private readonly float[] oilRuptureAt=new float[6];
+ private readonly float[] oilRuptureAt=new float[12];
  private float OilMean(bool pressure){float total=0;foreach(var v in oilStates)total+=pressure?v.Pressure:v.Coal;return total/oilStates.Length;}
  private int oilConnectionRevision=-1;private readonly bool[] oilConnections=new bool[3];
  private bool OilDriveConnected(int i){
   if(oilConnectionRevision!=hull.Revision){for(int branch=0;branch<3;branch++){bool connected=true;foreach(var c in oilDriveLines[branch])if(c==null||c.Missing||c.Detached){connected=false;break;}oilConnections[branch]=connected;}oilConnectionRevision=hull.Revision;}
   return oilConnections[i];
  }
- private float OilPower {get{float total=0;for(int i=0;i<3;i++)total+=NavalOilDriveMath.Branch(oilStates[i*2].Pressure,oilStates[i*2+1].Pressure,Integrity(oilTurbines[i]),Integrity(oilShafts[i]),OilDriveConnected(i));return total/3*Mathf.Max(PropulsionMainIntegrity,PumpMainIntegrity);}}
+ private float OilPower {get{float total=0;for(int i=0;i<3;i++)total+=NavalOilDriveMath.Branch(OilBranchPressure(i,0),OilBranchPressure(i,1),Integrity(oilTurbines[i]),Integrity(oilShafts[i]),OilDriveConnected(i));return total/3*Mathf.Max(PropulsionMainIntegrity,PumpMainIntegrity);}}
 
- private void OilBox(List<NavalHullVoxel> group,Vector3 p,Vector3 size,Material m){int start=hull.Voxels.Count;NavalDestroyerLayout.Box(hull,m,p,size,false,true,group);for(int i=start;i<hull.Voxels.Count;i++){var c=hull.Voxels[i];c.RepairableEquipment=true;}}
+ private float OilBranchPressure(int branch,int group)
+ {
+  if(!hull.Definition.Bismarck)return oilStates[branch*2+group].Pressure;
+  int i=branch*4+group*2;
+  return (oilStates[i].Pressure+oilStates[i+1].Pressure)*.5f;
+ }
+ private void OilBox(List<NavalHullVoxel> group,Vector3 p,Vector3 size,Material m){int start=hull.Voxels.Count;NavalDestroyerLayout.Box(hull,m,p,size,false,true,group,hull.Definition.Bismarck?2.2f:1f);for(int i=start;i<hull.Voxels.Count;i++){var c=hull.Voxels[i];c.RepairableEquipment=true;}}
  private void BuildOilPlant(Material iron,Material dark,Material accent){
   oilStates=new NavalSteamState[6];var s=hull.Definition;float q=s.Scale;
   smokeMaterial=new Material(Shader.Find("Unlit/Color"));smokeMaterial.color=new Color(.20f,.22f,.24f);steamMaterial=new Material(Shader.Find("Unlit/Color"));steamMaterial.color=Color.white;
@@ -64,27 +71,43 @@ public sealed partial class NavalSteamPlant {
   new NavalRepairableMechanism(hull,propulsionMain,false,false,"Левая паровая магистраль",true);new NavalRepairableMechanism(hull,pumpMain,false,false,"Правая паровая магистраль",true);new NavalRepairableMechanism(hull,auxiliaryMain,false,false,"Вспомогательная магистраль",true);
  }
  private bool TryOilSmokeOutlet(int stack,out Vector3 point){point=Vector3.zero;float highest=float.NegativeInfinity;bool found=false;foreach(var cell in oilStacks[stack])if(cell!=null&&NavalSteamSmokeMath.IsExternalOutlet(cell.Missing,cell.Detached,cell.LocalCenter.y,hull.Definition.WeatherDeck)){Vector3 top=cell.transform.TransformPoint(new Vector3(0,.5f,0));float y=hull.Root.InverseTransformPoint(top).y;if(y>highest){highest=y;point=top;found=true;}}return found;}
- private void EmitOilSmoke(int stack,Vector3 velocity){float burn=0,pressure=0,combustion=0;int count=0;for(int i=0;i<6;i++)if(NavalOilStackLayout.ForBoiler(i)==stack){burn+=oilStates[i].LastBurnRate;pressure+=oilStates[i].Pressure;combustion+=oilStates[i].Combustion;count++;}if(count==0)return;burn/=count;pressure/=count;combustion/=count;
+ private void EmitOilSmoke(int stack,Vector3 velocity){float burn=0,pressure=0,combustion=0;int count=0;for(int i=0;i<oilStates.Length;i++)if(OilStackForBoiler(i)==stack){burn+=oilStates[i].LastBurnRate;pressure+=oilStates[i].Pressure;combustion+=oilStates[i].Combustion;count++;}if(count==0)return;burn/=count;pressure/=count;combustion/=count;
   if(!NavalSteamSmokeMath.Emits(burn,1-combustion,Integrity(oilStacks[stack])))return;
   Vector3 outlet;if(!TryOilSmokeOutlet(stack,out outlet))return;float density=NavalSteamSmokeMath.Density(burn,pressure);
+  if(hull.Definition.Bismarck)
+  {
+   Vector3 mouth=NavalBismarckLayout.FunnelOutlet(hull.Definition);
+   float intactHeight=hull.Root.InverseTransformPoint(outlet).y;
+   if(intactHeight<mouth.y-.70f)return;
+   outlet=hull.Root.TransformPoint(mouth);
+   var world=NavalTestWorld.Active;
+   if(world!=null&&world.WaterLevelAt(outlet)>=outlet.y)return;
+   float size=Mathf.Lerp(.30f,.56f,density),life=Mathf.Lerp(4.6f,6.2f,density);
+   Vector3 drift=velocity*.38f+Vector3.up*Mathf.Lerp(2.4f,3.8f,density);
+   smoke.EmitPlume(outlet,drift,steamMaterial,size,life,.82f,3.1f);
+   smoke.EmitPlume(outlet-hull.Root.forward*.62f,drift,steamMaterial,size*.82f,life*.86f,.76f,2.7f);
+   return;
+  }
   smoke.EmitPlume(outlet,velocity*.12f+Vector3.up*Mathf.Lerp(1.8f,3,density),smokeMaterial,Mathf.Lerp(.16f,.29f,density),Mathf.Lerp(4.8f,6.6f,density),1.15f,3.15f);
  }
  private float StepOilPlant(float dt,float command,bool engineer,Vector3 velocity){
   isolation.Step(dt,Pressure,Integrity(propulsionMain),Integrity(pumpMain),Integrity(auxiliaryMain),OilEngineerCount>0);
   setting=Mathf.Clamp(command,-1,1);float maxDepth=0,meanFlood=0;
-  for(int i=0;i<6;i++){float z=(26-i*8)/hull.WorldScale,water=hull.WaterDepthAt(new Vector3(0,hull.Floor,z))*hull.WorldScale;maxDepth=Mathf.Max(maxDepth,water);float flood=NavalBoilerFloodMath.Flooding(Mathf.Max(0,water-.5f));meanFlood+=flood;
+  for(int i=0;i<oilStates.Length;i++){
+   Vector3 position=oilBoilerPositions!=null?oilBoilerPositions[i]:new Vector3(0,hull.Floor+1.1f/hull.WorldScale,(26-i*8)/hull.WorldScale);
+   float water=hull.WaterDepthAt(position)*hull.WorldScale;maxDepth=Mathf.Max(maxDepth,water);float flood=NavalBoilerFloodMath.Flooding(Mathf.Max(0,water-.5f));meanFlood+=flood;
    oilStates[i].LoseFuel((1-Integrity(oilFuelTanks[i%2]))*dt*2);
-   if(oilStates[i].StepFlooded(dt,setting,OilEngineerCount>0,Integrity(oilBoilers[i])*Integrity(oilFeeds[i%2]),Integrity(oilStacks[NavalOilStackLayout.ForBoiler(i)]),flood,true)){
+   if(oilStates[i].StepFlooded(dt,setting,OilEngineerCount>0,Integrity(oilBoilers[i])*Integrity(oilFeeds[i%2]),Integrity(oilStacks[OilStackForBoiler(i)]),flood,true)){
     oilRuptureAt[i]=Time.time;NavalHullVoxel direct=null;foreach(var c in oilBoilers[i])if(!c.Missing&&!c.Detached){direct=c;break;}
-    Vector3 centre=new Vector3(0,hull.Floor+1.1f/hull.WorldScale,z);hull.Damage(centre,.8f,true,direct,.6f);
+    hull.Damage(position,.8f,true,direct,.6f);
     Debug.Log("[NavalPrototype] Oil boiler rupture: ship="+hull.Root.name+" boiler="+i);
    }
    if(oilStates[i].Ruptured&&Time.time>oilRuptureAt[i]+3&&Integrity(oilBoilers[i])>.95f&&water<.2f)oilStates[i].RepairRupture();
   }
   ConsumeSteam(NavalSteamMainMath.LeakDraw(dt,Pressure,SteamLeakSeverity));
-  boilerFlooding=meanFlood/6;earlyRetreat.Step(dt,maxDepth,maxDepth,hull.HasActiveLeaks,Pressure,BoilerIntegrity);pumpAssist=NavalSteamMainMath.PumpMultiplier(Pressure,PumpMainIntegrity);
-  if(Time.time>=oilEffectAt){oilEffectAt=Time.time+.4f;
-   for(int i=0;i<4;i++)EmitOilSmoke(i,velocity);
+  boilerFlooding=meanFlood/oilStates.Length;earlyRetreat.Step(dt,maxDepth,maxDepth,hull.HasActiveLeaks,Pressure,BoilerIntegrity);pumpAssist=NavalSteamMainMath.PumpMultiplier(Pressure,PumpMainIntegrity);
+  if(Time.time>=oilEffectAt){oilEffectAt=Time.time+(hull.Definition.Bismarck?.23f:.4f);
+   for(int i=0;i<oilStacks.Count;i++)EmitOilSmoke(i,velocity);
 
   }
   TickSteamLeaks(dt,velocity);

@@ -377,6 +377,7 @@ public sealed partial class NavalFireSystem : MonoBehaviour
             Vector3 p=hull.Root.TransformPoint(target.PowderPoint);bool near=false;
             if(NavalFireProtection.AllowsNearbyHeat(target.MainMagazine))
                 foreach(var flame in flames)if(flame.Active&&(flame.Cell.transform.position-p).sqrMagnitude<2.25f){near=true;break;}
+            if(hull.Definition.Bismarck&&target.MainMagazine)ReviewBismarckMagazineFlood(world,target);
             bool wasLit=target.Powder.Lit;
             bool exploded=target.Powder.Step(.25f,near,Underwater(p));
             if(!wasLit&&target.Powder.Lit)

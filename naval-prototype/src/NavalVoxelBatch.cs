@@ -7,7 +7,16 @@ using UnityEngine.Rendering;
 public class NavalVoxelBatch : MonoBehaviour
 {
     private sealed class Geometry {public Vector3[] Vertices,Normals;public Vector2[] UV;public int[] Triangles;}
-    private sealed class Source {public NavalHullVoxel Cell;public Transform Pose;public Renderer Renderer;public Geometry Shape;}
+    private sealed class Source
+    {
+        public NavalHullVoxel Cell;
+        public Transform Pose;
+        public Renderer Renderer;
+        public Geometry Shape;
+        public bool Positioned;
+        public Vector3 Position,Scale;
+        public Quaternion Rotation;
+    }
     private sealed class Chunk
     {
         public readonly List<Source> Sources=new List<Source>();
@@ -70,10 +79,16 @@ public class NavalVoxelBatch : MonoBehaviour
             {
                 Material material=source.Renderer.sharedMaterial;
                 if(!chunk.PaletteIds.TryGetValue(material,out id)){id=chunk.Palette.Count;chunk.PaletteIds.Add(material,id);chunk.Palette.Add(material);}
-                Matrix4x4 matrix=Matrix4x4.TRS(source.Pose.localPosition,source.Pose.localRotation,source.Pose.localScale);
-                Matrix4x4 normalMatrix=matrix.inverse.transpose;int offset=chunk.Topology.Offset(i);
-                for(int v=0;v<source.Shape.Vertices.Length;v++)
-                {chunk.Vertices[offset+v]=matrix.MultiplyPoint3x4(source.Shape.Vertices[v]);chunk.Normals[offset+v]=normalMatrix.MultiplyVector(source.Shape.Normals[v]).normalized;}
+                Vector3 position=source.Pose.localPosition,scale=source.Pose.localScale;
+                Quaternion rotation=source.Pose.localRotation;
+                if(!source.Positioned||!source.Position.Equals(position)||!source.Rotation.Equals(rotation)||!source.Scale.Equals(scale))
+                {
+                    source.Positioned=true;source.Position=position;source.Rotation=rotation;source.Scale=scale;
+                    Matrix4x4 matrix=Matrix4x4.TRS(position,rotation,scale);
+                    Matrix4x4 normalMatrix=matrix.inverse.transpose;int offset=chunk.Topology.Offset(i);
+                    for(int v=0;v<source.Shape.Vertices.Length;v++)
+                    {chunk.Vertices[offset+v]=matrix.MultiplyPoint3x4(source.Shape.Vertices[v]);chunk.Normals[offset+v]=normalMatrix.MultiplyVector(source.Shape.Normals[v]).normalized;}
+                }
             }
             chunk.Topology.SetCell(i,id);
         }

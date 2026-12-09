@@ -17,6 +17,7 @@ public static class NavalShipRoutes
     {
         if(NavalCapitalAADeck.Ladder(new UnityEngine.Vector3(p.X,p.Y,p.Z),ship))return true;
         if(NavalRaisedBridge.Flight(p,ship))return true;
+        if(ship.Bismarck)return NavalBismarckLayout.StairPassage(p,ship)>=0||NavalBismarckDirectorDeck.Flight(p,ship);
         if(ship.Destroyer)return NavalStairTraffic.InPassage(p,ship);
         if(NavalWalkRoutes.InStairwell(p.X,p.Y,p.Z,ship.StairWidth*.5f+.175f,ship.HoldFloor))return true;
         return ship.DeckCount>2&&NavalWalkRoutes.InStairwell(p.X,p.Y-ship.UpperDeckOffset,p.Z,ship.StairWidth*.5f+.175f,ship.UpperStairFloor);
@@ -30,6 +31,7 @@ public static class NavalShipRoutes
     }
     public static List<NavalWalkPoint> Plan(NavalWalkPoint start,NavalWalkPoint goal,NavalShipDefinition ship)
     {
+        if(ship.Bismarck)return NavalBismarckLayout.Route(start,goal,ship);
         if(ship.Destroyer)return NavalDestroyerLayout.Route(start,goal,ship);
         var route=NavalStairTraffic.Apply(start,PlanCore(start,goal,ship),ship);
         if(ship.CapitalShip)return NavalCapitalLayout.Route(start,AvoidSteamUnderFlight(start,route,ship),ship);
@@ -106,7 +108,7 @@ public static class NavalShipRoutes
     // planned. Reapply the open-stairwell and battery clearances afterwards.
     public static List<NavalWalkPoint> ClearSteamWeatherDeck(NavalWalkPoint start,List<NavalWalkPoint> route,NavalShipDefinition ship)
     {
-        if(!ship.SteamPowered)return route;
+        if(!ship.SteamPowered||ship.Bismarck)return route;
         if(ship.CapitalShip)return NavalCapitalLayout.Route(start,AvoidSteamUnderFlight(start,route,ship),ship);
         route=AvoidSteamUnderFlight(start,route,ship);
         route=AvoidSteamUpperStair(start,route,ship);

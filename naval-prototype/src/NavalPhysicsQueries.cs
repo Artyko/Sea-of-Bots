@@ -1,22 +1,38 @@
-﻿using UnityEngine;
+﻿using System.Collections.Generic;
+using UnityEngine;
 
 public static class NavalPhysicsQueries
 {
     private struct SupportMemo {public Vector3 Origin,Direction;public float Distance,Radius;public Transform Ship;public int Frame,Generation;public bool Result;}
     private static readonly SupportMemo[] memo=new SupportMemo[24];private static int cursor,generation;
     public static void Invalidate(){generation++;}
-    private struct DeckPatch {public NavalHull Hull;public int Revision;public BoxCollider Collider;public Vector3 Min,Max;}
-    private static readonly DeckPatch[] deckPatches=new DeckPatch[64];private static int deckPatchCursor;
+    private struct DeckPatch {public BoxCollider Collider;public Vector3 Min,Max;}
+    private sealed class DeckPatchCache
+    {
+        public readonly DeckPatch[] Patches=new DeckPatch[16];
+        public int Revision=-1,Count,Cursor;
+    }
+    private static readonly Dictionary<NavalHull,DeckPatchCache> deckPatches=new Dictionary<NavalHull,DeckPatchCache>();
     private static void RememberDeckPatch(NavalHull hull,Collider collider){
         var box=collider as BoxCollider;if(box==null)return;
-        for(int i=0;i<deckPatches.Length;i++)if(deckPatches[i].Hull==hull&&deckPatches[i].Revision==hull.Revision&&deckPatches[i].Collider==box)return;
+        DeckPatchCache cache;
+        if(!deckPatches.TryGetValue(hull,out cache))deckPatches.Add(hull,cache=new DeckPatchCache());
+        if(cache.Revision!=hull.Revision)
+        {
+            System.Array.Clear(cache.Patches,0,cache.Count);
+            cache.Count=cache.Cursor=0;
+            cache.Revision=hull.Revision;
+        }
+        for(int i=0;i<cache.Count;i++)if(cache.Patches[i].Collider==box)return;
         Matrix4x4 matrix=hull.Root.worldToLocalMatrix*box.transform.localToWorldMatrix;
         Vector3 x=matrix.MultiplyVector(Vector3.right),y=matrix.MultiplyVector(Vector3.up),z=matrix.MultiplyVector(Vector3.forward);
         // Only axis-aligned fixed deck boxes have an exact rectangular footprint.
         if(Mathf.Abs(x.y)+Mathf.Abs(x.z)+Mathf.Abs(y.x)+Mathf.Abs(y.z)+Mathf.Abs(z.x)+Mathf.Abs(z.y)>.0001f||y.y<=0)return;
         Vector3 centre=matrix.MultiplyPoint3x4(box.center),half=box.size*.5f;
         Vector3 extent=new Vector3(Mathf.Abs(x.x)*half.x,Mathf.Abs(y.y)*half.y,Mathf.Abs(z.z)*half.z);
-        deckPatches[deckPatchCursor]=new DeckPatch{Hull=hull,Revision=hull.Revision,Collider=box,Min=centre-extent,Max=centre+extent};deckPatchCursor=(deckPatchCursor+1)%deckPatches.Length;
+        cache.Patches[cache.Cursor]=new DeckPatch{Collider=box,Min=centre-extent,Max=centre+extent};
+        cache.Cursor=(cache.Cursor+1)%cache.Patches.Length;
+        if(cache.Count<cache.Patches.Length)cache.Count++;
     }
     private struct LocalMemo {public NavalHull Hull;public int X,Y,Z,Revision;}
     private struct MovingMemo {public NavalHull Hull;public int X,Y,Z,DX,DY,DZ,Radius,Distance,Revision;}
@@ -38,13 +54,17 @@ public static class NavalPhysicsQueries
         for(int i=0;i<hulls.Length;i++)if(hulls[i].Root==hull.Root||hulls[i].Root==null){hulls[i]=new RegisteredHull{Root=hull.Root,Hull=hull};return;}
     }
     public static void Unregister(NavalHull hull)
-    {if(hull!=null)for(int i=0;i<hulls.Length;i++)if(hulls[i].Hull==hull)hulls[i]=new RegisteredHull();}
+    {
+        if(hull==null)return;
+        deckPatches.Remove(hull);
+        for(int i=0;i<hulls.Length;i++)if(hulls[i].Hull==hull)hulls[i]=new RegisteredHull();
+    }
     public static string ConsumeDiagnostics()
     {
         string value="crew_static_hit/live="+localHits+"/"+localLive+" rider_static_hit/live="+riderHits+"/"+riderLive;
         localHits=localLive=riderHits=riderLive=0;return value;
     }
-    private static NavalHull Registered(Transform root)
+    internal static NavalHull RegisteredHullFor(Transform root)
     {for(int i=0;i<hulls.Length;i++)if(hulls[i].Root==root)return hulls[i].Hull;return null;}
     private static bool StaticDeckHit(RaycastHit hit,NavalHull hull)
     {
@@ -63,16 +83,23 @@ public static class NavalPhysicsQueries
     {
         stable=false;
         if(hull==null||hull.Root==null)return false;
-        float margin=.002f/hull.WorldScale;
-        for(int i=0;i<deckPatches.Length;i++){
-            var patch=deckPatches[i];
-            if(patch.Hull!=hull||patch.Revision!=hull.Revision||patch.Collider==null||!patch.Collider.enabled)continue;
-            float height=(point.y-patch.Max.y)*hull.WorldScale;
-            if(height>-.249f&&height<.299f&&point.x>patch.Min.x+margin&&point.x<patch.Max.x-margin&&point.z>patch.Min.z+margin&&point.z<patch.Max.z-margin){localHits++;stable=true;return true;}
-        }
         int x=Q(point.x,50f),y=Q(point.y,50f),z=Q(point.z,50f);
         int slot=LocalSlot(hull,x,y,z);LocalMemo cached=localMemo[slot];
         if(cached.Hull==hull&&cached.Revision==hull.Revision&&cached.X==x&&cached.Y==y&&cached.Z==z){localHits++;stable=true;return true;}
+        DeckPatchCache cache;
+        if(deckPatches.TryGetValue(hull,out cache)&&cache.Revision==hull.Revision)
+        {
+            float scale=hull.WorldScale,margin=.002f/scale;
+            for(int i=0;i<cache.Count;i++)
+            {
+                var patch=cache.Patches[i];
+                float height=(point.y-patch.Max.y)*scale;
+                if(height<=-.249f||height>=.299f||point.x<=patch.Min.x+margin||point.x>=patch.Max.x-margin||
+                    point.z<=patch.Min.z+margin||point.z>=patch.Max.z-margin||patch.Collider==null||!patch.Collider.enabled)continue;
+                localHits++;stable=true;
+                return true;
+            }
+        }
         localLive++;
         Transform ship=hull.Root;RaycastHit ray;Vector3 world=ship.TransformPoint(point);
         bool found=Physics.Raycast(world+ship.up*.25f,-ship.up,out ray,.55f,PhysicsManager.GetEnvironmentLayerMask(),QueryTriggerInteraction.Ignore)&&
@@ -97,10 +124,39 @@ public static class NavalPhysicsQueries
                 Physics.RaycastNonAlloc(Origin,Direction,buffer,Distance,Mask,QueryTriggerInteraction.Ignore);
         }
     }
+    public static bool HasRescueSupport(Vector3 foot,NavalHull home)
+    {
+        using(NavalPerformance.Measure(NavalPerfArea.RescueSupport))
+        {
+            Vector3 origin=foot+Vector3.up*.3f;
+            int mask=PhysicsManager.GetEnvironmentLayerMask();
+            RaycastHit nearest;
+            // Keep the original nearest-hit guard for sweeps starting in
+            // overlapping geometry, then share the fallback across all hulls.
+            if(!Physics.SphereCast(origin,.12f,Vector3.down,out nearest,.7f,mask,QueryTriggerInteraction.Ignore))return false;
+            if(IsRescueSupport(nearest,home))return true;
+            try
+            {
+                int count=support.Fill(new SupportCast{Origin=origin,Direction=Vector3.down,Radius=.12f,Distance=.7f,Mask=mask});
+                for(int i=0;i<count;i++)if(IsRescueSupport(support.Items[i],home))return true;
+                return false;
+            }
+            finally{support.Clear();}
+        }
+    }
+    private static bool IsRescueSupport(RaycastHit hit,NavalHull home)
+    {
+        if(hit.normal.y<=.35f||hit.collider==null)return false;
+        Transform shape=hit.collider.transform;
+        if(shape.IsChildOf(home.Root))return true;
+        foreach(NavalSeaLadder ladder in NavalSeaLadder.All)
+            if(ladder!=null&&ladder.Hull!=home&&shape.IsChildOf(ladder.Hull.Root))return true;
+        return false;
+    }
     public static bool HasSupport(Vector3 origin,Vector3 direction,float distance,Transform ship,float radius)
     {
         if(ship==null)return false;
-        NavalHull registered=Registered(ship);bool stable=registered!=null&&Vector3.Dot(ship.up,Vector3.up)>.7f;
+        NavalHull registered=RegisteredHullFor(ship);bool stable=registered!=null&&Vector3.Dot(ship.up,Vector3.up)>.7f;
         Vector3 localOrigin=Vector3.zero,localDirection=Vector3.zero;int lx=0,ly=0,lz=0,ldx=0,ldy=0,ldz=0,qr=0,qd=0;
         if(stable)
         {

@@ -6,7 +6,7 @@ public sealed partial class NavalSteamPlant : MonoBehaviour
     private NavalHull hull;
     private readonly NavalSteamState state=new NavalSteamState(),secondState=new NavalSteamState();
     private readonly List<NavalHullVoxel> firstBoilerCells=new List<NavalHullVoxel>(),secondBoilerCells=new List<NavalHullVoxel>();
-    private bool Twin {get{return hull!=null&&hull.Definition.CapitalShip;}}
+    private bool Twin {get{return hull!=null&&hull.Definition.CapitalShip&&!hull.Definition.Bismarck;}}
     private float secondFlood,secondRupturedAt;
     private readonly NavalEarlySteamRetreat earlyRetreat=new NavalEarlySteamRetreat();
     public bool PropulsionFloodEmergency {get{return earlyRetreat.Active||boilerFlooding>.2f||Twin&&secondFlood>.2f;}}
@@ -39,12 +39,12 @@ public sealed partial class NavalSteamPlant : MonoBehaviour
     public float SteamLeakSeverity {get{return oilStates!=null?isolation.Leak(Integrity(propulsionMain),Integrity(pumpMain),Integrity(auxiliaryMain)):1f-(PropulsionMainIntegrity+PumpMainIntegrity+AuxiliaryMainIntegrity)/3f;}}
     public bool HasLiveSteamLeak {get{return oilStates!=null?((MainSteam(propulsionMain)>.08f&&Integrity(propulsionMain)<.99f)||(MainSteam(pumpMain)>.08f&&Integrity(pumpMain)<.99f)||(MainSteam(auxiliaryMain)>.08f&&Integrity(auxiliaryMain)<.99f)):Pressure>.08f&&SteamLeakSeverity>.01f;}}
     public float PowerFactor {get{return oilStates!=null?OilPower:(Twin?(state.Power(EngineIntegrity)+secondState.Power(EngineIntegrity))*.5f:state.Power(EngineIntegrity))*NavalSteamMainMath.ConsumerIntegrity(PropulsionMainIntegrity)*DriveContinuity;}}
-    public float AuxiliaryFactor {get{return NavalSteamMainMath.AuxiliaryReloadFactor(AuxiliaryMainIntegrity);}}
-    public float PumpAssist {get{return Time.time<=pumpDemandUntil?pumpAssist:1f;}}
+    public float AuxiliaryFactor {get{return NavalSteamMainMath.AuxiliaryReloadFactor(AuxiliaryMainIntegrity)*BismarckElectricSupply;}}
+    public float PumpAssist {get{return (Time.time<=pumpDemandUntil?pumpAssist:1f)*BismarckElectricSupply;}}
     public float Setting {get{return setting;}}
     public float BoilerFlooding {get{return boilerFlooding;}}
     public bool BoilerRuptured {get{if(oilStates!=null){foreach(var v in oilStates)if(v.Ruptured)return true;return false;}return state.Ruptured||Twin&&secondState.Ruptured;}}
-    public string BoilerSummary {get{return oilStates!=null?(BoilerIntegrity*100f).ToString("F0")+"% / 6":Twin?(Integrity(firstBoilerCells)*100f).ToString("F0")+"/"+(Integrity(secondBoilerCells)*100f).ToString("F0")+"%":(BoilerIntegrity*100f).ToString("F0")+"%";}}
+    public string BoilerSummary {get{return oilStates!=null?(BoilerIntegrity*100f).ToString("F0")+"% / "+oilStates.Length:Twin?(Integrity(firstBoilerCells)*100f).ToString("F0")+"/"+(Integrity(secondBoilerCells)*100f).ToString("F0")+"%":(BoilerIntegrity*100f).ToString("F0")+"%";}}
     public bool NeedsEngineer(float command){if(oilStates!=null){foreach(var v in oilStates)if(v.NeedsEngineer(command,FunnelIntegrity))return true;return false;}return state.NeedsEngineer(command,FunnelIntegrity)||Twin&&secondState.NeedsEngineer(command,FunnelIntegrity);}
     // High steam is a continuous watch: the sailor remains assigned instead
     // of leaving as soon as pressure is reached and causing duty oscillation.
@@ -53,6 +53,7 @@ public sealed partial class NavalSteamPlant : MonoBehaviour
     public void Initialize(NavalHull owner,Material iron,Material darkIron,Material accent)
     {
         hull=owner;owner.SteamMachinery=this;
+        if(owner.Definition.Bismarck){BuildBismarckPlant(iron,darkIron,accent);return;}
         if(owner.Definition.Destroyer){BuildOilPlant(iron,darkIron,accent);return;}
         Shader exhaustShader=Shader.Find("Unlit/Color");if(exhaustShader==null)exhaustShader=Shader.Find("Standard");
         smokeMaterial=new Material(exhaustShader);smokeMaterial.color=new Color(.20f,.22f,.24f,1f);
@@ -161,11 +162,11 @@ public sealed partial class NavalSteamPlant : MonoBehaviour
         for(int i=first;i<hull.Voxels.Count;i++){NavalHullVoxel cell=hull.Voxels[i];cell.Metallic=true;cell.Flammable=false;target.Add(cell);}
     }
     private Material funnelInterior;
-    private void FunnelMouth(float x,float z,float top,float width,float depth,Material rim)
+    private void FunnelMouth(float x,float z,float top,float width,float depth,Material rim,float recess=0f)
     {
         if(funnelInterior==null){funnelInterior=new Material(rim);funnelInterior.color=new Color(.008f,.008f,.009f);}
         Material black=funnelInterior;
-        AddDetail(new Vector3(x,top+.006f,z),new Vector3(width*.78f,.012f,depth*.78f),black);
+        AddDetail(new Vector3(x,top+.006f-recess,z),new Vector3(width*.78f,.012f,depth*.78f),black);
         float t=width*.09f;
         foreach(int side in new[]{-1,1}){
             AddDetail(new Vector3(x+side*(width-t)*.5f,top+.03f,z),new Vector3(t,.07f,depth),rim);
@@ -308,7 +309,7 @@ public sealed partial class NavalSteamPlant : MonoBehaviour
         EmitSmoke(dt,shipVelocity);
         return state.OutputThrottle(setting);
     }
-    private void ConsumeSteam(float amount){if(oilStates!=null){foreach(var v in oilStates)v.ConsumePressure(amount/6);return;}if(Twin){state.ConsumePressure(amount*.5f);secondState.ConsumePressure(amount*.5f);}else state.ConsumePressure(amount);}
+    private void ConsumeSteam(float amount){if(oilStates!=null){foreach(var v in oilStates)v.ConsumePressure(amount/oilStates.Length);return;}if(Twin){state.ConsumePressure(amount*.5f);secondState.ConsumePressure(amount*.5f);}else state.ConsumePressure(amount);}
     public float RequestPumpAssist(float dt)
     {
         pumpAssist=NavalSteamMainMath.PumpMultiplier(Pressure,PumpMainIntegrity);

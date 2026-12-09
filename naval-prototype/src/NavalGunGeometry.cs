@@ -1,13 +1,19 @@
 ﻿using UnityEngine;
 public partial class NavalStations {
  private float MainMuzzleZ {get{return NavalGunDimensions.Muzzle(NavalGunDimensions.IroncladMainCalibre)/hull.WorldScale;}}
- private const float CapitalBarrelLengthScale=.72f;
- private float CapitalMuzzleZ {get{return NavalGunDimensions.Muzzle(NavalGunDimensions.CapitalCalibre)*CapitalBarrelLengthScale/hull.WorldScale;}}
+ private int CapitalCalibre {get{return hull.Definition.Bismarck?NavalGunDimensions.BismarckCalibre:NavalGunDimensions.CapitalCalibre;}}
+ private float CapitalBarrelLengthScale {get{return hull.Definition.Bismarck?.74f:.72f;}}
+ private float CapitalRange {get{return hull.Definition.Bismarck?1450f:NavalCapitalLayout.Range;}}
+ private float CapitalSpeed {get{return hull.Definition.Bismarck?145f:NavalCapitalLayout.Speed;}}
+ private float CapitalPower {get{return hull.Definition.Bismarck?NavalBismarckLayout.MainBatteryPower:NavalCapitalLayout.Power;}}
+ private float CapitalReload {get{return hull.Definition.Bismarck?36f:NavalCapitalLayout.Reload;}}
+ private float CapitalTubeSpacing {get{return hull.Definition.Bismarck?.29f:.18f;}}
+ private float CapitalMuzzleZ {get{return NavalGunDimensions.Muzzle(CapitalCalibre)*CapitalBarrelLengthScale/hull.WorldScale;}}
  private void CalibratedTube(Transform parent,Material metal,Material rim,int mm,float metresPerUnit,float x=0,float lengthScale=1f){
   int first=hull.Voxels.Count;
   float q=metresPerUnit,tip=NavalGunDimensions.Muzzle(mm)*lengthScale,wide=NavalGunDimensions.BreechDiameter(mm),tube=NavalGunDimensions.TubeDiameter(mm);
   hull.AddDecorationBox(parent,metal,new Vector3(x,0,tip*.08f/q),new Vector3(wide,wide,tip*.22f)/q,true);
-  if(mm==NavalGunDimensions.CapitalCalibre)
+  if(mm>=NavalGunDimensions.CapitalCalibre)
   {
    // A reinforced jacket steps down to the long chase and muzzle.
    hull.AddDecorationBox(parent,metal,new Vector3(x,0,tip*.28f/q),new Vector3(wide,wide,tip*.40f)/q,true);

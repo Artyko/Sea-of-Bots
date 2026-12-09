@@ -152,7 +152,7 @@ public partial class NavalStations : MonoBehaviour
     // Steam captains withdraw on weapon loss; sail-era last-attack behavior remains available.
     public bool MustBoard {get{return !hull.Definition.SteamPowered&&AllGunsBroken&&!CanRestoreGun;}}
     public Vector3 Post(int station)
-    {return station==SailStation?SailPost:station==0?(EmergencySteering?TillerPost:new Vector3(0f,hull.Definition.HelmDeck,NavalShipDefinition.HelmZ(hull.Definition))):hull.Definition.Destroyer&&openShields!=null&&openShields[station-1]!=null?hull.Definition.GunPosition(station-1)+openShields[station-1].localRotation*new Vector3(0,NavalGunStationLayout.OperatorHeightOffset,-NavalGunStationLayout.RearDistance)/hull.WorldScale:hull.Definition.GunOperator(station-1);}
+    {return station==SailStation?SailPost:station==0?(EmergencySteering?TillerPost:new Vector3(0f,hull.Definition.HelmDeck,NavalShipDefinition.HelmZ(hull.Definition))):(hull.Definition.Destroyer||hull.Definition.Bismarck)&&openShields!=null&&openShields[station-1]!=null?hull.Definition.GunPosition(station-1)+openShields[station-1].localRotation*new Vector3(0,NavalGunStationLayout.OperatorHeightOffset,-NavalGunStationLayout.RearDistance)/hull.WorldScale:hull.Definition.GunOperator(station-1);}
     public Vector3 CrewPosition(int station){return boat.TransformPoint(Post(station));}
     public Vector3 CrewForward(int station) { return station==0||station==SailStation?boat.forward:barrels[station-1].forward; }
     public bool AimAndFire(int gun,Vector3 target,float dt,Character sailor)
@@ -211,10 +211,11 @@ public partial class NavalStations : MonoBehaviour
             guns[i].localScale=Vector3.one*hull.Definition.GunFixtureScale;
             barrels[i] = new GameObject("CannonBarrel").transform;
             barrels[i].SetParent(guns[i], false); barrels[i].localPosition = new Vector3(0f, hull.Definition.GunAxisHeight, 0f);
-            if(hull.Definition.Destroyer)
+            if(hull.Definition.Destroyer||hull.Definition.Bismarck)
             {
                 hull.AddDecorationBox(guns[i],black,new Vector3(0,NavalGunSupportGeometry.Centre(hull.Definition.GunAxisHeight),0),new Vector3(.55f,NavalGunSupportGeometry.Height(hull.Definition.GunAxisHeight),.65f),true);
-                CalibratedTube(barrels[i],black,trim,NavalGunDimensions.DestroyerCalibre,1f);
+                CalibratedTube(barrels[i],black,trim,hull.Definition.Bismarck?NavalBismarckLayout.SecondaryCalibre:NavalGunDimensions.DestroyerCalibre,1f,hull.Definition.Bismarck?.7f:0f);
+                if(hull.Definition.Bismarck)CalibratedTube(barrels[i],black,trim,NavalBismarckLayout.SecondaryCalibre,1f,-.7f);
                 hull.AddDecorationBox(barrels[i],trim,new Vector3(0,0,-.12f),new Vector3(.44f,.38f,.5f),true);
                 BuildOpenShield(i,black,trim);
             }
@@ -284,6 +285,7 @@ public partial class NavalStations : MonoBehaviour
         hull.AddDecorationBox(hull.Root,wood,tillerBase+Vector3.up*(.85f/hull.WorldScale),new Vector3(1.1f,.18f,.2f)/hull.WorldScale,true);
         for(int cell=tillerFirst;cell<hull.Voxels.Count;cell++)tillerCells.Add(hull.Voxels[cell]);
         emergencyTiller=new NavalRepairableMechanism(hull,tillerCells,false);
+        if(hull.Definition.Bismarck)BuildBismarckControls(iron,trim,black);
         cannonMechanisms=new NavalRepairableMechanism[GunCount];
         for(int gun=0;gun<GunCount;gun++)
         {
@@ -368,7 +370,7 @@ public partial class NavalStations : MonoBehaviour
             barrels[i].localPosition = new Vector3(0f, hull.Definition.GunAxisHeight, 0f) - barrels[i].localRotation * Vector3.forward * recoil;
         }
     }
-    private void Aim(int gun) {var rotation=Quaternion.Euler(-pitch[gun],hull.Definition.GunBaseYaw(gun)+yaw[gun],0);if(hull.Definition.Destroyer){ApplyOpenGunAim(gun,rotation);if(openShields!=null&&openShields[gun]!=null)openShields[gun].localRotation=Quaternion.Euler(0,hull.Definition.GunBaseYaw(gun)+yaw[gun],0);}else barrels[gun].localRotation=rotation;}
+    private void Aim(int gun) {var rotation=Quaternion.Euler(-pitch[gun],hull.Definition.GunBaseYaw(gun)+yaw[gun],0);if(hull.Definition.Destroyer||hull.Definition.Bismarck){ApplyOpenGunAim(gun,rotation);if(openShields!=null&&openShields[gun]!=null)openShields[gun].localRotation=Quaternion.Euler(0,hull.Definition.GunBaseYaw(gun)+yaw[gun],0);}else barrels[gun].localRotation=rotation;}
     private int functionalRevision=-1;
     private uint checkedStations,workingStations;
 
@@ -394,13 +396,22 @@ public partial class NavalStations : MonoBehaviour
     private bool Fire(int gun)
     {
         if (!Functional(gun + 1)) return false;
-        if(hull.Definition.Destroyer&&!ClearOwnGunLine(gun))return false;
+        bool paired=hull.Definition.Bismarck;
         float reloadFactor=NavalCasemateHeelMath.ReloadFactor(gun,NavalHullStability.Roll(boat));if(reloadFactor<=0f){gunStatus[gun]="heel inhibits fire";return false;}
-        if(hull.Cargo!=null&&!hull.Cargo.Fire(gun)){gunStatus[gun]="no ammunition at gun";return false;}
+        bool fired=FireGunTube(gun,paired?-.7f:0f);
+        if(paired&&FireGunTube(gun,.7f))fired=true;
+        if(!fired)return false;
         shotAt[gun]=Time.time;
         readyAt[gun] = Time.time + NavalGunneryMath.ReloadSeconds/reloadFactor;
         if(firingRobot!=null)LastCrewShotAt=Time.time;
-        Vector3 muzzle = barrels[gun].TransformPoint(new Vector3(0f, 0f, hull.Definition.GunMuzzleZ));
+        return true;
+    }
+
+    private bool FireGunTube(int gun,float tube)
+    {
+        if((hull.Definition.Destroyer||hull.Definition.Bismarck)&&!ClearOwnGunLine(gun,tube))return false;
+        if(hull.Cargo!=null&&!hull.Cargo.Fire(gun)){gunStatus[gun]="no ammunition at gun";return false;}
+        Vector3 muzzle = barrels[gun].TransformPoint(new Vector3(tube,0f,hull.Definition.GunMuzzleZ));
         Vector3 direction = ShotDirection(gun,barrels[gun].forward);
         float heelSpread=NavalCasemateHeelMath.AimSpread(NavalHullStability.Roll(boat));
         if(heelSpread>0f)
@@ -513,7 +524,7 @@ public class NavalCannonball : MonoBehaviour
     private bool hostile;
     private Character attacker;
     private float projectilePower=1f;
-    private float projectileRadiusScale=1f;
+    private float projectileRadiusScale=1f,internalBurstRadius;
     private bool internalArmorPiercingBurst;
     private bool firstMetalContact,firstMetalShell;
     private NavalHull firstMetalHull;
@@ -526,8 +537,8 @@ public class NavalCannonball : MonoBehaviour
     private float armedDetonateAt,armedResidual,armedTravelled,armedStepOffset;
     private readonly System.Collections.Generic.HashSet<NavalHullVoxel> penetratedCells=new System.Collections.Generic.HashSet<NavalHullVoxel>();
     private bool convoyHitRecorded;
-    public void Initialize(Vector3 speed, Transform ship, NavalHull shell, FirstPersonMover player, NavalWater sea, Material material,Material sparks, float end,bool enemy=false,Character robot=null,float power=1f,float radiusScale=1f,bool armorPiercingBurst=false)
-    { var mission=NavalTestWorld.Active;if(mission!=null)mission.RecordConvoyShot(ship,false,false); Active.Add(this);velocity = speed; boat = ship; hull = shell; owner = player; ocean = sea; splash = material;metalSpark=sparks; expires = end; attackId = nextAttackId++; hostile=enemy;attacker=robot!=null?robot:player;projectilePower=Mathf.Max(.1f,power);projectileRadiusScale=Mathf.Clamp(radiusScale,1f,3f);internalArmorPiercingBurst=armorPiercingBurst; }
+    public void Initialize(Vector3 speed, Transform ship, NavalHull shell, FirstPersonMover player, NavalWater sea, Material material,Material sparks, float end,bool enemy=false,Character robot=null,float power=1f,float radiusScale=1f,bool armorPiercingBurst=false,float burstRadiusMetres=0f)
+    { var mission=NavalTestWorld.Active;if(mission!=null)mission.RecordConvoyShot(ship,false,false); Active.Add(this);velocity = speed; boat = ship; hull = shell; owner = player; ocean = sea; splash = material;metalSpark=sparks; expires = end; attackId = nextAttackId++; hostile=enemy;attacker=robot!=null?robot:player;projectilePower=Mathf.Max(.1f,power);projectileRadiusScale=Mathf.Clamp(radiusScale,1f,3f);internalArmorPiercingBurst=armorPiercingBurst;internalBurstRadius=burstRadiusMetres; }
     private void Update()
     {
         if (boat == null) { Destroy(gameObject); return; }
@@ -701,8 +712,7 @@ public class NavalCannonball : MonoBehaviour
                     Debug.Log("[NavalPrototype] Heavy AP armed obstruction burst: target="+voxel.Owner.Root.name+" material="+penetrationMaterial+" internalTravel="+armedTravelled.ToString("F2")+" point="+voxel.Owner.Root.InverseTransformPoint(burstPoint));
                     Burst(hitPoint,metalImpact,impactNormal);DetonateArmed(burstPoint,"obstruction");return true;
                 }
-                NavalPenetrationMaterial fuseMaterial=penetrationMaterial;
-                if(fuseMaterial==NavalPenetrationMaterial.Machinery&&!voxel.Metallic&&!voxel.Armored)fuseMaterial=NavalPenetrationMaterial.Wood;
+                var fuseMaterial=NavalShellFuse.ContactMaterial(voxel.Armored,voxel.Metallic,voxel.RepairableEquipment);
                 bool separateMetal=firstMetalContact&&(voxel.Owner!=firstMetalHull||NavalShellFuse.SeparateMetal(
                     Mathf.Abs(Vector3.Dot(hitPoint-firstMetalPoint,firstMetalNormal)),impactTravel-firstMetalTravel,
                     firstMetalShell&&voxel.HydraulicShell&&!voxel.InternalBarrier));
@@ -833,7 +843,7 @@ public class NavalCannonball : MonoBehaviour
         if(armedHull!=null)
         {
             float burstPower=NavalArmorMath.InternalBlastPower(projectilePower,armedResidual);
-            float radiusMetres=NavalArmorMath.InternalBlastWorldRadius(projectilePower,armedResidual);
+            float radiusMetres=NavalArmorMath.InternalBlastWorldRadius(projectilePower,armedResidual,internalBurstRadius);
             float radius=radiusMetres/armedHull.WorldScale;
             Vector3 local=armedHull.Root.InverseTransformPoint(point);
             // A delayed AP burst loads the surrounding armour from the inside,

@@ -21,7 +21,7 @@ public partial class NavalBilgeSystem : MonoBehaviour
     private int statusKind=-1;
     private static readonly string[] pumpModes={"Авто","За борт","Левый -> правые ёмкости","Правый -> левые ёмкости","Балласт -> море","Нос -> кормовые ёмкости","Корма -> носовые ёмкости"};
     private int mode; // 0 automatic, 1 bilge then ballast overboard, 2 port->starboard, 3 reverse, 4 ballast only overboard
-    public Vector3 PumpPost {get{return new Vector3(hull.Definition.Destroyer?NavalDestroyerAccess.PumpX/hull.WorldScale:0f,hull.Floor,hull.Definition.Destroyer?NavalDestroyerAccess.PumpZ/hull.WorldScale:-4.9f);}}
+    public Vector3 PumpPost {get{return hull.Definition.Bismarck&&pumps.Count>0?pumps[0].Post:new Vector3(hull.Definition.Destroyer?NavalDestroyerAccess.PumpX/hull.WorldScale:0f,hull.Floor,hull.Definition.Destroyer?NavalDestroyerAccess.PumpZ/hull.WorldScale:-4.9f);}}
     public string Status {get;private set;}
     public bool Functional {get{foreach(var station in pumps)if(station.Functional)return true;return false;}}
     public bool NeedsRepair {get{foreach(var station in pumps)if(station.Mechanism.NeedsRepair)return true;return false;}}

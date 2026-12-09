@@ -52,7 +52,7 @@ public partial class NavalSailorRescue : MonoBehaviour
             bool headUnder=HeadUnder(world);
             if(!interior.Sunk&&!headUnder)return;
             Vector3 local=interior.Root.InverseTransformPoint(foot);
-            bool stairs=NavalWalkRoutes.InStairwell(local.x,local.y,local.z,interior.Definition.StairWidth*.5f+.175f,interior.Floor);
+            bool stairs=NavalShipRoutes.InStairwell(new NavalWalkPoint(local.x,local.y,local.z),interior.Definition);
             float exitSeconds=HoldExitSeconds(interior,local,stairs);
             float air=AirRemaining(world);
             if(!NavalHoldSafety.MustEscape(headUnder,interior.Sunk,air,exitSeconds))return;
@@ -70,27 +70,21 @@ public partial class NavalSailorRescue : MonoBehaviour
             float depth=world.WaterLevelAt(foot)-foot.y;
             Vector3 local=home.Root.InverseTransformPoint(foot);
             bool outside=local.y<home.Definition.WeatherDeck-.3f/home.WorldScale&&
-                (Mathf.Abs(local.x)>home.Definition.HullHalfWidth(local.z)+.15f/home.WorldScale||Mathf.Abs(local.z)>BoatDimensions.HalfLength);
+                (Mathf.Abs(local.x)>home.Definition.HullHalfWidth(local.z)+.15f/home.WorldScale||Mathf.Abs(local.z)>home.Definition.HullHalfLength);
             // Below-deck sailors outside the shell cannot walk back through the armour.
             // Route them to a boarding ladder even when the wave trough is shallow.
             if(depth<.9f&&!outside)return;
             // Support can prevent rescue only for a surfaced sailor inside the hull footprint.
-            if(!outside&&!HeadUnder(world)&&SupportedOnShip(foot))return;
+            if(!outside&&!HeadUnder(world)&&NavalPhysicsQueries.HasRescueSupport(foot,home))return;
         }
+        if(interior==null)Debug.Log("[NavalPrototype] Sailor overboard: sailor="+robot.GetInstanceID()+" ship="+home.Root.name+
+            " turret_slot="+worker.AssignedCapitalSlot+" task="+worker.Status+" feet="+home.Root.InverseTransformPoint(foot));
         worker.BeginRescue();if(boarder!=null)boarder.SuspendForRescue();scanAt=0f;climbing=false;chosen=null;
         if(interior!=null)
         {
             Debug.Log("[NavalPrototype] Hold evacuation: air="+AirRemaining(world).ToString("F1")+" sinking="+interior.Sunk);
             BeginHoldEscape(interior);
         }
-    }
-    private bool SupportedOnShip(Vector3 foot)
-    {
-        Vector3 origin=foot+Vector3.up*.3f;
-        if(NavalPhysicsQueries.HasSupport(origin,Vector3.down,.7f,home.Root,.12f))return true;
-        foreach(NavalSeaLadder ladder in NavalSeaLadder.All)
-            if(ladder!=null&&ladder.Hull!=home&&NavalPhysicsQueries.HasSupport(origin,Vector3.down,.7f,ladder.Hull.Root,.12f))return true;
-        return false;
     }
     private bool HeadUnder(NavalTestWorld world)
     {Vector3 top=NavalDrowning.HeadTop(robot);return world.WaterLevelAt(top)-top.y>.05f;}
@@ -161,11 +155,18 @@ public partial class NavalSailorRescue : MonoBehaviour
             }
         }
     }
-    private void Place(Vector3 position)
+    private void Place(Vector3 position,bool allowSmallCarry=false)
     {
+        Vector3 previous=robot.transform.position;
+        if(previous.Equals(position))return;
         CharacterController controller=worker.BodyController;
-        bool enabled=controller!=null&&controller.enabled;if(enabled)controller.enabled=false;
-        robot.transform.position=position;if(enabled)controller.enabled=true;ZeroVelocity();
+        // Match normal convoy deck carry for a small correction. Keep the
+        // controller reset for ladder travel and large repositioning.
+        bool reset=controller!=null&&controller.enabled&&
+            (!allowSmallCarry||(position-previous).sqrMagnitude>=.25f);
+        if(reset)controller.enabled=false;
+        robot.transform.position=position;
+        if(reset)controller.enabled=true;
     }
     private void LateUpdate()
     {
@@ -176,14 +177,7 @@ public partial class NavalSailorRescue : MonoBehaviour
         CheckForWater();NavalTestWorld world=NavalTestWorld.Active;
         if(!worker.Rescuing||robot==null||!robot.IsAlive()||world==null||!world.SimulationActive)return;
         float dt=Mathf.Min(Time.deltaTime,0.05f);robot.DisableAI();ZeroVelocity();
-        // A flooded hold is still inside a ship. Never steer through its hull
-        // toward an exterior sea ladder or lift straight into the upper deck.
-        if(escapeShip==null&&!climbing)
-        {
-            NavalHull interior=InteriorShip(robot.transform.position-Vector3.up*worker.FootOffset);
-            if(interior!=null)BeginHoldEscape(interior);
-        }
-        if(escapeShip!=null){EscapeHold(dt);return;}
+        if(escapeShip!=null){using(NavalPerformance.Measure(NavalPerfArea.RescueHoldMove))EscapeHold(dt);return;}
         if(climbing)
         {
             if(chosen==null||!chosen.Usable(side)||
@@ -214,7 +208,7 @@ public partial class NavalSailorRescue : MonoBehaviour
             return;
         }
         if(Time.time>=scanAt||chosen!=null&&!chosen.Usable(side))
-        {scanAt=Time.time+0.75f;SelectLadder();}
+        {scanAt=Time.time+0.75f;using(NavalPerformance.Measure(NavalPerfArea.RescueLadderSearch))SelectLadder();}
         Vector3 direction=Vector3.zero;
         if(chosen!=null)
         {
@@ -237,6 +231,7 @@ public partial class NavalSailorRescue : MonoBehaviour
         float lift=Mathf.Clamp((targetY-robot.transform.position.y)*5f,-2f,4f);
         Vector3 step=(Vector3.ClampMagnitude(direction,1f)*Mathf.Min(2.3f,worker.DeckWalkSpeed)+Vector3.up*lift)*dt;
         CharacterController body=worker.BodyController;
+        using(NavalPerformance.Measure(NavalPerfArea.RescueSwimMove))
         if(body!=null&&body.enabled)body.Move(step);else robot.transform.position+=step;
         if(direction.sqrMagnitude>0.01f)robot.transform.rotation=Quaternion.RotateTowards(robot.transform.rotation,Quaternion.LookRotation(direction),180f*dt);
     }

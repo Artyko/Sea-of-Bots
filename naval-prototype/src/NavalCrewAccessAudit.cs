@@ -13,6 +13,7 @@ public sealed class NavalCrewAccessAudit:MonoBehaviour {
   if(!prepared){
    var ship=hull.Definition;Add("helm",new Vector3(0,ship.HelmDeck,NavalShipDefinition.HelmZ(ship)));Add("tiller",stations.EmergencyPost);Add(ship.SteamPowered?"engine telegraph":"sails",stations.Post(stations.SailStation));
    if(stations.Torpedoes!=null)for(int mount=0;mount<4;mount++)Add("torpedo operator "+mount,stations.Torpedoes.Post(mount));
+   if(ship.Bismarck){Add("rangefinder observer",stations.BismarckObserverPost);for(int mount=0;mount<stations.AirDefense.Count;mount++)Add("AA operator "+(mount+1),stations.AirDefense.Post(mount));}
    if(ship.Destroyer&&stations.SteamPlant!=null)for(int watch=0;watch<2;watch++)Add("oil engineer "+watch,stations.SteamPlant.OilEngineerPost(watch));
    if(ship.Destroyer)for(int valve=0;valve<3;valve++)Add("steam valve "+valve,new Vector3(5.5f/ship.Scale,ship.HoldFloor,(-23-valve*2)/ship.Scale));
    for(int gun=1;gun<=stations.GunCount;gun++)Add("gun "+gun,stations.Post(gun));

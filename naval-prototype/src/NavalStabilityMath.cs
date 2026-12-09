@@ -65,9 +65,9 @@ public sealed class NavalStabilityMath
     public float AngularVelocity {get;private set;}
     public float Waterline {get;private set;}
     public float RightingArm {get;private set;}
-    public NavalStabilityMath(float scale,float floor,float rim,float initialGMFraction=DefaultGMFraction,float designWaterline=0,float dryCenterY=float.NaN,float beamWorld=0)
+    public NavalStabilityMath(float scale,float floor,float rim,float initialGMFraction=DefaultGMFraction,float designWaterline=0,float dryCenterY=float.NaN,float beamWorld=0,float lengthWorld=0)
     {
-        Beam=beamWorld>0?beamWorld:BoatDimensions.HalfWidth*2*scale;Bottom=floor*scale;Top=rim*scale;Length=BoatDimensions.HalfLength*2*scale;
+        Beam=beamWorld>0?beamWorld:BoatDimensions.HalfWidth*2*scale;Bottom=floor*scale;Top=rim*scale;Length=lengthWorld>0?lengthWorld:BoatDimensions.HalfLength*2*scale;
         double draft=designWaterline*scale-Bottom;DryMass=Beam*draft*Length;
         // Production profiles specify their physical dry CG independently of GM.
         // The inverse-GM fallback preserves historical comparison fixtures only.

@@ -12,5 +12,15 @@ class RaisedBridgeChecks {
    Check(Math.Abs(prior.Y-b.Y)+Math.Abs(prior.X-b.X)+Math.Abs(prior.Z-b.Z)<.001f,"Exact goal");count++;
   }
  }
+ var capital=NavalShipDefinition.Dreadnought;
+ var trapped=new NavalWalkPoint(.72f,capital.WeatherDeck,2.95f);
+ var outside=new NavalWalkPoint(0,capital.WeatherDeck,NavalCapitalLayout.BridgeZ-.90f);
+ var escape=NavalCapitalLayout.Route(trapped,new System.Collections.Generic.List<NavalWalkPoint>{outside},capital);
+ float lane=NavalRaisedBridge.CapitalVestibuleLane(capital);
+ float door=NavalRaisedBridge.Center(capital)-NavalRaisedBridge.HalfDepth(capital)-NavalRaisedBridge.CapitalVestibuleExtension;
+ float stairEnd=NavalRaisedBridge.Center(capital)-NavalRaisedBridge.Run*.5f/capital.Scale;
+ Check((lane-door)*capital.Scale>.85f&&(stairEnd-lane)*capital.Scale>.85f,"Standing capsule fits along the aft vestibule");
+ Check(escape.Count>=2&&Math.Abs(escape[0].X)<.001f&&Math.Abs(escape[0].Z-lane)<.001f&&
+       Math.Abs(escape[escape.Count-1].Z-outside.Z)<.001f,"Logged starboard obstruction backs out through the centered aft doorway");
  Console.WriteLine("PASS: raised bridge headroom, internal stair clearance and "+count+" bidirectional helm/hold/gun routes.");}
 }

@@ -102,6 +102,7 @@ public class NavalHull
     private readonly NavalPointIndex deckGapIndex=new NavalPointIndex();
     private readonly List<int> nearbyDeckGaps=new List<int>();
     private float deckGapExtent;
+    private Vector3 deckGapMin,deckGapMax;
 
     public List<NavalHullVoxel> GetDamagedVoxels()
     {
@@ -113,17 +114,42 @@ public class NavalHull
         }
         return damagedVoxels;
     }
+    private readonly NavalPointIndex repairDamageIndex=new NavalPointIndex();
+    private int repairDamageRevision=-1;
+    public void QueryRepairNeighbors(Vector3 point,List<int> indices)
+    {
+        var damaged=GetDamagedVoxels();
+        if(repairDamageRevision!=Revision)
+        {
+            repairDamageIndex.Clear();
+            for(int i=0;i<damaged.Count;i++)
+            {
+                var cell=damaged[i];
+                if(!cell.HydraulicShell)continue;
+                Vector3 p=cell.LocalCenter;
+                repairDamageIndex.Add(i,p.x,p.y,p.z);
+            }
+            repairDamageRevision=Revision;
+        }
+        repairDamageIndex.Query(point.x,point.y,point.z,NavalRepairPatchMath.RadiusMetres/WorldScale+.0001f,indices);
+        // Keep the original damage-list order for the bounded neighbor probes.
+        indices.Sort();
+    }
     private void RefreshDeckGaps()
     {
         if(deckGapRevision!=Revision)
         {
             deckGaps.Clear();deckGapShapes.Clear();deckGapIndex.Clear();deckGapExtent=0;
+            deckGapMin=Vector3.one*float.PositiveInfinity;
+            deckGapMax=Vector3.one*float.NegativeInfinity;
             foreach(var cell in GetDamagedVoxels())
             {
                 if(cell==null||cell.ManagedRig||cell.MovableEquipment||cell.RepairableEquipment||cell.NonPhysicalDecoration)continue;
                 Vector3 size=cell.transform.localScale;
                 if(Mathf.Abs(size.y)<=.35f&&Mathf.Abs(size.x)>=.10f&&Mathf.Abs(size.z)>=.10f&&NavalDeckGapMath.IsDeckLayer(cell.LocalCenter.y,Mathf.Abs(size.y),Definition)){
                     Vector3 centre=cell.LocalCenter,extent=new Vector3(Mathf.Abs(size.x),Mathf.Abs(size.y),Mathf.Abs(size.z));
+                    deckGapMin=Vector3.Min(deckGapMin,centre);
+                    deckGapMax=Vector3.Max(deckGapMax,centre);
                     deckGapIndex.Add(deckGapShapes.Count,centre.x,centre.y,centre.z);
                     deckGapShapes.Add(new DeckGapShape{Centre=centre,Size=extent});deckGaps.Add(cell);
                     deckGapExtent=Mathf.Max(deckGapExtent,Mathf.Max(extent.x,Mathf.Max(extent.y,extent.z))*.5f);
@@ -132,12 +158,19 @@ public class NavalHull
             deckGapRevision=Revision;
         }
     }
+    private bool MayTouchDeckGap(Vector3 point,float search)
+    {
+        return point.x>=deckGapMin.x-search&&point.x<=deckGapMax.x+search&&
+            point.y>=deckGapMin.y-search&&point.y<=deckGapMax.y+search&&
+            point.z>=deckGapMin.z-search&&point.z<=deckGapMax.z+search;
+    }
     public bool DeckGapAt(Vector3 point,float radiusWorld)
     {
         RefreshDeckGaps();
         if(deckGapShapes.Count==0)return false;
         // Broad phase is conservative; the original exact footprint test remains final.
         float search=deckGapExtent+Mathf.Max(.08f,.45f/WorldScale)+Mathf.Max(.05f,radiusWorld)/WorldScale;
+        if(!MayTouchDeckGap(point,search))return false;
         deckGapIndex.Query(point.x,point.y,point.z,search,nearbyDeckGaps);
         for(int i=0;i<nearbyDeckGaps.Count;i++)
         {
@@ -155,6 +188,7 @@ public class NavalHull
         Vector3 midpoint=(start+end)*.5f,delta=end-start;
         float reach=.5f*Mathf.Max(Mathf.Abs(delta.x),Mathf.Max(Mathf.Abs(delta.y),Mathf.Abs(delta.z)));
         float search=deckGapExtent+Mathf.Max(.08f,.45f/scale)+Mathf.Max(.05f,radiusWorld)/scale+reach+.0001f;
+        if(!MayTouchDeckGap(midpoint,search))return;
         deckGapIndex.Query(midpoint.x,midpoint.y,midpoint.z,search,nearbyDeckGaps);
         foreach(int index in nearbyDeckGaps)
         {
@@ -239,8 +273,16 @@ public class NavalHull
     public readonly NavalHullStability Stability;
     public NavalHull():this(NavalShipDefinition.Sloop){}
     public NavalHull(NavalShipDefinition definition)
-    {Definition=definition;Flood=new NavalFloodGrid(12,24,definition.Destroyer?definition.HullBeam/definition.Scale:BoatDimensions.HoldWidth,BoatDimensions.HoldLength,definition.Scale,definition.RimY-definition.HoldFloor,definition.DeckCount>2,definition.SteamPowered,definition.Destroyer?definition:null);Flood.ConfigureStorage(definition);Stability=new NavalHullStability(this);}
-    private readonly float[] floodFloors = new float[12*24];
+    {
+        Definition=definition;
+        bool customOutline=definition.Destroyer||definition.Bismarck;
+        float width=customOutline?definition.HullBeam/definition.Scale:BoatDimensions.HoldWidth;
+        float length=definition.Bismarck?definition.HullHalfLength*2f:BoatDimensions.HoldLength;
+        Flood=new NavalFloodGrid(12,definition.Bismarck?NavalBismarckLayout.FloodRows:24,width,length,definition.Scale,
+            definition.RimY-definition.HoldFloor,definition.DeckCount>2,definition.SteamPowered,customOutline?definition:null);
+        Flood.ConfigureStorage(definition);
+        Stability=new NavalHullStability(this);
+    }
     public float LeftWater { get { return SideWater(true); } }
     public float RightWater { get { return SideWater(false); } }
     private float SideWater(bool port){float total=Flood.Side(port)+(Bilge!=null?Bilge.BallastSide(port):0f)+(Fire!=null&&(Fire.PlayerWaterPoint.x<0)==port?Fire.PlayerWater:0f);foreach(NavalRepairSailor worker in RepairWorkers)if(worker!=null&&(worker.CarriedSide<0f)==port)total+=worker.BucketWater;return total;}
@@ -295,7 +337,7 @@ public class NavalHull
     public bool CrewCannonRepairAllowed=true;
     public bool HasRepairDemand;
     public float SinkDepth;
-    private const float Cell = 0.25f;
+    internal const float Cell = 0.25f;
     private Material streamMaterial;
     private Material repairPatchMaterial;
     private Transform root;
@@ -311,6 +353,7 @@ public class NavalHull
         root = boat;
         PhysicsBody=boat.gameObject.AddComponent<NavalShipPhysics>();PhysicsBody.Initialize(this);
         style = boat.gameObject.AddComponent<NavalVoxelStyle>();
+        if(Definition.Bismarck){NavalBismarckLayout.BuildHull(this,wood);return;}
         if(Definition.Destroyer){NavalDestroyerLayout.BuildHull(this,wood,floorMaterial);return;}
         // One cell through the shell: a removed cell is an actual through-hole.
         for (int z = 0; z < 48; z++) for (int y = 0; y < 16; y++)
@@ -339,8 +382,8 @@ public class NavalHull
                 for(int x=0;x<23;x++)for(int side=-1;side<=1;side+=2)
                 {
                     float px=-2.75f+x*Cell;float cx,width;
-                    if(!NavalHullOutline.ClipEndCell(px,Definition.HullHalfWidth(side*BoatDimensions.HalfLength),Cell,out cx,out width))continue;
-                    var cell=AddVoxel(boat,wood,new Vector3(cx,y,side*BoatDimensions.HalfLength),new Vector3(width,height,Cell),true,true);cell.OpeningArea=width*height;
+                    if(!NavalHullOutline.ClipEndCell(px,Definition.HullHalfWidth(side*Definition.HullHalfLength),Cell,out cx,out width))continue;
+                    var cell=AddVoxel(boat,wood,new Vector3(cx,y,side*Definition.HullHalfLength),new Vector3(width,height,Cell),true,true);cell.OpeningArea=width*height;
                 }
             }
         }
@@ -410,7 +453,7 @@ public class NavalHull
         }
     }
     // The center is in hull coordinates. The radius is always in world metres.
-    public int Damage(Vector3 localPoint, float radiusMetres,bool cannon=false,NavalHullVoxel direct=null,float cannonPower=1f,float armorPower=-1f,bool blastArmor=false)
+    public int Damage(Vector3 localPoint, float radiusMetres,bool cannon=false,NavalHullVoxel direct=null,float cannonPower=1f,float armorPower=-1f,bool blastArmor=false,System.Predicate<NavalHullVoxel> blocked=null)
     {
         using(NavalImpactTiming.Measure("Hull.Damage"))
         using(NavalPerformance.Measure(NavalPerfArea.HullDamage))
@@ -423,7 +466,7 @@ public class NavalHull
         Matrix4x4 toLocal=root.worldToLocalMatrix;
         foreach (NavalHullVoxel voxel in DamageCandidates(localPoint,damageRadius,direct))
         {
-            if(voxel==null||voxel.Missing)continue;
+            if(voxel==null||voxel.Missing||(blocked!=null&&blocked(voxel)))continue;
             Vector3 position=voxel.DamageIndexed?voxel.DamageLocalCenter:toLocal.MultiplyPoint3x4(voxel.transform.position);
             float distance=(position-localPoint).magnitude;
             if(distance<=damageRadius||voxel==direct)
@@ -667,9 +710,11 @@ public class NavalHull
         // Water over intact hull edges is an actual source, not just a danger signal.
         for(int side=-1;side<=1;side+=2)
         {
-            for(int segment=0;segment<12;segment++)
+            int sideSegments=Definition.Bismarck?32:12;
+            float segmentWidth=Definition.HullHalfLength*2f/sideSegments;
+            for(int segment=0;segment<sideSegments;segment++)
             {
-                float z=-5.5f+segment,width=1f;
+                float z=-Definition.HullHalfLength+(segment+.5f)*segmentWidth,width=segmentWidth;
                 // The gunport/ladder source above already accounts for these strips.
                 for(int gun=0;!Definition.RifledWeapons&&gun<Definition.GunCount;gun+=2)
                     width-=NavalRimFlowMath.Overlap(z,1f,NavalShipDefinition.GunZ(Definition,gun),2.2f);
@@ -677,10 +722,10 @@ public class NavalHull
                 float x=side*Definition.HullHalfWidth(z);
                 ObserveRimPressure(boat,ocean,x,z,width*WorldScale,dt,new Vector3(-side,0,0));
             }
-            float endHalf=Definition.HullHalfWidth(side*BoatDimensions.HalfLength);
+            float endHalf=Definition.HullHalfWidth(side*Definition.HullHalfLength);
             int pieces=Mathf.Max(1,Mathf.CeilToInt(endHalf*2));float span=endHalf*2/pieces;
             for(int segment=0;segment<pieces;segment++)
-                ObserveRimPressure(boat,ocean,-endHalf+(segment+.5f)*span,side*BoatDimensions.HalfLength,span*WorldScale,dt,new Vector3(0,0,-side));
+                ObserveRimPressure(boat,ocean,-endHalf+(segment+.5f)*span,side*Definition.HullHalfLength,span*WorldScale,dt,new Vector3(0,0,-side));
         }
         if(Flood.AttachedFraction<1f)
         for(int row=0;row<Flood.Rows;row++)
@@ -706,13 +751,13 @@ public class NavalHull
             }
         }
         Matrix4x4 floodPose=boat.localToWorldMatrix;
-        Flood.FillFloorHeights(floodFloors,floodPose.m10,floodPose.m12,floodPose.m11*Floor,floodPose.m13);
+        Flood.UpdateFloorHeights(floodPose.m10,floodPose.m12,floodPose.m11*Floor,floodPose.m13);
         if(BoilerProtection!=null)BoilerProtection.RestoreSills();
         if(Watertight!=null)Watertight.RestoreSills();
         if(Bilge!=null)Bilge.UpdateBarriers();
         if(Watertight!=null)Watertight.ApplySills();
         if(BoilerProtection!=null)BoilerProtection.ApplySills();
-        Flood.Spread(dt,floodFloors,boat.up.y);
+        Flood.Spread(dt,boat.up.y);
         if(pump)Flood.Pump(BoatDimensions.PumpRate*AreaScale*dt);
         float remainingCapacity=Definition.SinkingVolume*Mathf.Max(.01f,Flood.AttachedFraction);
         float floodFraction=Volume/remainingCapacity,heel=NavalHullStability.Roll(boat);
@@ -733,12 +778,12 @@ public class NavalHull
         {
             // Test the exposed hull rather than waiting for every flood cell
             // to fill. A passing crest alone must not retire a ship.
-            float rim=Mathf.Max(Definition.WeatherDeck,Mathf.Max(Definition.RimAt(-BoatDimensions.HalfLength),Definition.RimAt(BoatDimensions.HalfLength)));
+            float rim=Mathf.Max(Definition.WeatherDeck,Mathf.Max(Definition.RimAt(-Definition.HullHalfLength),Definition.RimAt(Definition.HullHalfLength)));
             Vector3 center=boat.TransformPoint(Vector3.up*rim);
             bool submerged=center.y<ocean.Height(center.x,center.z)-.25f;
             for(int x=-1;x<=1&&submerged;x+=2)for(int z=-1;z<=1&&submerged;z+=2)
             {
-                Vector3 corner=boat.TransformPoint(new Vector3(x*BoatDimensions.HalfWidth,rim,z*BoatDimensions.HalfLength));
+                Vector3 corner=boat.TransformPoint(new Vector3(x*BoatDimensions.HalfWidth,rim,z*Definition.HullHalfLength));
                 submerged=corner.y<ocean.Height(corner.x,corner.z)-.25f;
             }
             submergedHullSeconds=submerged?submergedHullSeconds+dt:0f;

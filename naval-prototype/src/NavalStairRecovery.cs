@@ -9,6 +9,7 @@ public static class NavalStairRecovery
  {
   floor=ship.HoldFloor;
   if(NavalStairTraffic.InPassage(feet,ship))return false;
+  if(ship.Bismarck)return false;
   if(ship.Destroyer){float x=feet.X*ship.Scale,z=feet.Z*ship.Scale;foreach(float centre in new[]{-20.5f,20.5f})if(Math.Abs(Math.Abs(x)-3.6f)<1.7f&&Math.Abs(z-centre)<4.2f){float t=Math.Max(0,Math.Min(1,(z-centre+4f)/8f)),surface=ship.HoldFloor+(ship.WeatherDeck-ship.HoldFloor)*t;if((surface-feet.Y)*ship.Scale>.8f&&feet.Y>=ship.HoldFloor-.05f){floor=ship.HoldFloor;return true;}}return false;}
   // Recover under the flight for every duty, including floor-level cargo routes.
   for(int level=ship.DeckCount-2;level>=0;level--){

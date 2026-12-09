@@ -37,6 +37,15 @@ public partial class NavalShipVisuals : MonoBehaviour,INavalPropulsion
         if(owner.Definition.SteamPowered)ApplyIroncladPalette(armorBelowWater??dark);
         Material hullTrim=owner.Definition.SteamPowered?dark:trim;
         foreach(Material fuel in owner.Definition.SteamPowered?new Material[]{timber,trim,deck,alternatePlank}:new Material[]{timber,trim,mast,fabric,dark,deck,alternatePlank})owner.RegisterFireMaterial(fuel);
+        if(owner.Definition.Bismarck)
+        {
+            NavalBismarckLayout.BuildDecks(owner,mast,dark,deck,alternatePlank);
+            BuildRaisedCommand(mast,metalAccent??trim,dark);
+            BuildBismarckFittings(mast,dark,metalAccent??trim);
+            steamPlant=gameObject.AddComponent<NavalSteamPlant>();
+            steamPlant.Initialize(owner,mast,dark,metalAccent??trim);
+            return;
+        }
         if(owner.Definition.Destroyer){NavalDestroyerLayout.BuildDecks(owner,mast,metalAccent??trim);steamPlant=gameObject.AddComponent<NavalSteamPlant>();steamPlant.Initialize(owner,mast,dark,metalAccent??trim);return;}
         // The central aft companionway leaves solid deck beneath both guns.
         // The hydraulic bottom forms the walkable lower deck at the profile floor.
@@ -279,20 +288,125 @@ public partial class NavalShipVisuals : MonoBehaviour,INavalPropulsion
         }
         BowArmorBox(new Vector3(0,deck+.20f*fitting,5.68f),new Vector3(hull.Definition.HullHalfWidth(5.60f)*2f,.40f*fitting,.12f),iron);
     }
+    private void BuildBismarckFittings(Material iron,Material dark,Material accent)
+    {
+        float deck=hull.Definition.WeatherDeck;
+        float bridge=NavalBismarckLayout.BridgeZ;
+        BuildBismarckDirectorCabin(iron,dark,accent);
+        // Signalling yard rests on the forward bridge roof.
+        VisualBox(new Vector3(0,deck+1.28f,bridge),new Vector3(.18f,.18f,.25f),iron);
+        VisualBox(new Vector3(0,deck+2.01f,bridge),new Vector3(.087f,1.35f,.087f),accent);
+        VisualBox(new Vector3(0,deck+2.40f,bridge),new Vector3(1.45f,.085f,.10f),dark);
+        foreach(int side in new[]{-1,1})
+        {
+            VisualBox(new Vector3(side*.65f,deck+2.35f,bridge),new Vector3(.12f,.16f,.12f),accent);
+            VisualBox(new Vector3(side*.22f,deck+1.48f,bridge),new Vector3(.44f,.055f,.065f),iron);
+        }
+        // Twin boat davits with a capstan, twin runners, arms and hanging blocks.
+        const float boatZ=-2.64f;
+        SuperstructurePart(new Vector3(0,deck+.095f,boatZ),new Vector3(.77f,.19f,.58f),iron);
+        VisualBox(new Vector3(0,deck+.24f,boatZ),new Vector3(.50f,.14f,.38f),dark);
+        foreach(float side in new[]{-1f,1f})
+        {
+            SuperstructurePart(new Vector3(side*.78f,deck+.53f,boatZ),new Vector3(.13f,1.06f,.16f),iron);
+            SuperstructurePart(new Vector3(side*.64f,deck+1.06f,boatZ),new Vector3(.42f,.11f,.16f),iron);
+            VisualBox(new Vector3(side*.44f,deck+.80f,boatZ),new Vector3(.025f,.46f,.025f),dark);
+            VisualBox(new Vector3(side*.44f,deck+.56f,boatZ),new Vector3(.11f,.11f,.095f),accent);
+            VisualBox(new Vector3(side*.29f,deck+.13f,boatZ+.32f),new Vector3(.11f,.24f,.21f),dark);
+
+            // Low ventilator trunks remain attached to the funnel and leave the side aisles open.
+            float x=side*.57f,z=NavalBismarckLayout.FunnelZ;
+            SuperstructurePart(new Vector3(x,deck+.21f,z),new Vector3(.34f,.42f,.74f),iron);
+            VisualBox(new Vector3(x,deck+.44f,z),new Vector3(.38f,.06f,.80f),accent);
+            VisualBox(new Vector3(x,deck+.27f,z-.375f),new Vector3(.26f,.22f,.035f),dark);
+            for(int slat=0;slat<3;slat++)VisualBox(new Vector3(x,deck+.19f+slat*.08f,z-.397f),new Vector3(.26f,.022f,.027f),iron);
+        }
+    }
+
+    private void SuperstructurePart(Vector3 position,Vector3 size,Material material)
+    {
+        var cell=hull.AddVoxel(hull.Root,material,position,size,false,true);
+        cell.Metallic=true;cell.InternalBarrier=true;
+    }
+
+    private void BuildBismarckDirectorCabin(Material iron,Material dark,Material trim)
+    {
+        var ship=hull.Definition;
+        float q=ship.Scale,z=NavalBismarckDirectorDeck.Z,w=NavalBismarckDirectorDeck.HalfWidth,d=NavalBismarckDirectorDeck.HalfDepth;
+        float floor=NavalBismarckDirectorDeck.Floor(ship),deck=ship.WeatherDeck,roof=floor+NavalBismarckDirectorDeck.RoofHeight/q;
+        float door=NavalBismarckDirectorDeck.DoorHalf,t=.16f/q,sill=1.02f/q,band=.46f/q;
+        SuperstructurePart(new Vector3(0,floor-.04f,z),new Vector3(2*w,.08f,2*d),dark);
+        SuperstructurePart(new Vector3(0,floor-.04f,z-d-.17f),new Vector3(door*2+.10f,.08f,.34f),iron);
+        SuperstructurePart(new Vector3(0,roof,z),new Vector3(2*w+.13f,.06f,2*d+.20f),dark);
+        VisualBox(new Vector3(0,roof+.043f,z+.035f),new Vector3(2*w-.065f,.027f,2*d-.05f),iron);
+        foreach(int side in new[]{-1,1})
+        {
+            SuperstructurePart(new Vector3(side*w,floor+sill*.5f,z),new Vector3(t,sill,2*d),iron);
+            SuperstructurePart(new Vector3(side*w,roof-.03f-band*.5f,z),new Vector3(t,band,2*d),iron);
+            foreach(float depth in new[]{-d,0,d})
+                SuperstructurePart(new Vector3(side*w,(roof+floor)*.5f,z+depth-.012f),new Vector3(t,roof-floor,.082f),trim);
+            float wing=w-door;
+            SuperstructurePart(new Vector3(side*(w+door)*.5f,(roof+floor)*.5f-.025f,z-d),new Vector3(wing,roof-floor-.05f,t),iron);
+            SuperstructurePart(new Vector3(side*.30f,floor+sill*.5f,z+d),new Vector3(.60f,sill,t),iron);
+            SuperstructurePart(new Vector3(side*.68f,(roof+floor)*.5f,z+d),new Vector3(.14f,roof-floor,t),trim);
+            foreach(int end in new[]{-1,1})
+            {
+                float pillarZ=z+end*(d-.12f);
+                SuperstructurePart(new Vector3(side*.57f,(deck+floor-.08f)*.5f,pillarZ),new Vector3(.14f,floor-deck-.08f,.20f),iron);
+                VisualBox(new Vector3(side*.57f,deck+.05f,pillarZ),new Vector3(.26f,.10f,.29f),trim);
+            }
+        }
+        SuperstructurePart(new Vector3(0,roof-.03f-band*.5f,z+d),new Vector3(2*w,band,t),iron);
+        SuperstructurePart(new Vector3(0,roof-.03f-band*.5f,z-d),new Vector3(2*door,band,t),iron);
+        VisualBox(new Vector3(0,floor+1.13f/q,z+d-.045f),new Vector3(2*w-.16f,.08f,.08f),trim);
+        for(int i=0;i<NavalBismarckDirectorDeck.Steps;i++)
+        {
+            var tread=NavalBismarckDirectorDeck.Tread(ship,i);
+            SuperstructurePart(new Vector3(0,tread.Y-.012f,tread.Z),new Vector3(NavalBismarckDirectorDeck.StairWidth/q,.024f,NavalBismarckDirectorDeck.Run/q/NavalBismarckDirectorDeck.Steps+.001f),i%2==0?iron:dark);
+        }
+        var bottom=NavalBismarckDirectorDeck.Tread(ship,0);
+        var top=NavalBismarckDirectorDeck.Tread(ship,NavalBismarckDirectorDeck.Steps-1);
+        for(int side=-1;side<=1;side+=2)
+        {
+            float x=side*(NavalBismarckDirectorDeck.StairWidth*.5f+.09f)/q;
+            Rail(x,bottom,top,.16f,dark);
+            Rail(x,bottom,top,1.03f,trim);
+            for(int i=0;i<NavalBismarckDirectorDeck.Steps;i+=5)
+            {
+                var tread=NavalBismarckDirectorDeck.Tread(ship,i);
+                VisualBox(new Vector3(x,tread.Y+.52f/q,tread.Z),new Vector3(.014f,1.04f/q,.015f),iron);
+            }
+        }
+    }
+
+    private void Rail(float x,NavalWalkPoint bottom,NavalWalkPoint top,float metresAboveTread,Material material)
+    {
+        Vector3 start=new Vector3(x,bottom.Y+metresAboveTread/hull.WorldScale,bottom.Z);
+        Vector3 end=new Vector3(x,top.Y+metresAboveTread/hull.WorldScale,top.Z);
+        var rail=hull.AddVoxel(hull.Root,material,(start+end)*.5f,new Vector3(.025f,.025f,Vector3.Distance(start,end)),false,false);
+        rail.transform.localRotation=Quaternion.LookRotation(end-start);
+        rail.Metallic=true;rail.SetNonPhysicalDecoration(true);
+    }
     private void BuildCaptainConningTower(Material iron,Material accent,Material dark){BuildRaisedCommand(iron,accent,dark);}
     private void BuildRaisedCommand(Material iron,Material accent,Material dark){
         var s=hull.Definition;float q=s.Scale,z=NavalRaisedBridge.Center(s),w=NavalRaisedBridge.HalfWidth(s),d=NavalRaisedBridge.HalfDepth(s),floor=s.WeatherDeck,top=NavalRaisedBridge.Top(s),t=.16f/q;
         // Lower vestibule, with a full-size entrance on the accessible side of the ship.
         int doorway=s.CapitalShip?-1:1;float doorHalf=(s.CapitalShip?1.65f:1.2f)/q;
+        float aftExtension=s.CapitalShip?NavalRaisedBridge.CapitalVestibuleExtension:0f;
         for(int side=-1;side<=1;side+=2){
-            ArmoredTowerBox(new Vector3(side*w,floor+(top-floor)*.5f,z),new Vector3(t,top-floor,d*2),iron);
+            ArmoredTowerBox(new Vector3(side*w,floor+(top-floor)*.5f,z-aftExtension*.5f),new Vector3(t,top-floor,d*2+aftExtension),iron);
+            float wallZ=z+side*d-(side<0?aftExtension:0f);
             if(side==doorway){
                 float span=w-doorHalf;
-                for(int edge=-1;edge<=1;edge+=2)ArmoredTowerBox(new Vector3(edge*(doorHalf+span*.5f),floor+(top-floor)*.5f,z+side*d),new Vector3(span,top-floor,t),iron);
-                ArmoredTowerBox(new Vector3(0,top-.05f/q,z+side*d),new Vector3(doorHalf*2,.1f/q,t),iron);
-            }else ArmoredTowerBox(new Vector3(0,floor+(top-floor)*.5f,z+side*d),new Vector3(w*2,top-floor,t),iron);
+                for(int edge=-1;edge<=1;edge+=2)ArmoredTowerBox(new Vector3(edge*(doorHalf+span*.5f),floor+(top-floor)*.5f,wallZ),new Vector3(span,top-floor,t),iron);
+                ArmoredTowerBox(new Vector3(0,top-.05f/q,wallZ),new Vector3(doorHalf*2,.1f/q,t),iron);
+            }else ArmoredTowerBox(new Vector3(0,floor+(top-floor)*.5f,wallZ),new Vector3(w*2,top-floor,t),iron);
         }
-        if(s.CapitalShip)BuildAftAADeck(iron,accent);
+        if(s.CapitalShip)
+        {
+            ArmoredTowerBox(new Vector3(0,top-t*.5f,z-d-aftExtension*.5f),new Vector3(w*2,t,aftExtension),dark);
+            if(!s.Bismarck)BuildAftAADeck(iron,accent);
+        }
         float left=(NavalRaisedBridge.StairX-NavalRaisedBridge.StairWidth*.5f)/q,right=(NavalRaisedBridge.StairX+NavalRaisedBridge.StairWidth*.5f)/q,run=NavalRaisedBridge.Run*.5f/q,holeRun=run+.85f/q;
         ArmoredTowerBox(new Vector3((-w+left)*.5f,top-t*.5f,z),new Vector3(w+left,t,d*2),dark);
         ArmoredTowerBox(new Vector3((right+w)*.5f,top-t*.5f,z),new Vector3(w-right,t,d*2),dark);

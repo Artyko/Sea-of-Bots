@@ -11,7 +11,7 @@ public static class NavalCapitalAADeck
     public static Vector3 Bottom(NavalShipDefinition ship,int side=1){return Rungs(ship,side)+Vector3.forward*(1.26f/ship.Scale);}
     public static bool Waypoint(Vector3 point,NavalShipDefinition ship)
     {
-        if(!ship.CapitalShip)return false;
+        if(!ship.CapitalShip||ship.Bismarck)return false;
         Vector3 bottom=Bottom(ship,point.x<0?-1:1),top=Landing(ship,point.x<0?-1:1),crest=Crest(ship,point.x<0?-1:1);
         return (point-bottom).sqrMagnitude*ship.Scale*ship.Scale<.01f||
             (point-top).sqrMagnitude*ship.Scale*ship.Scale<.01f||(point-crest).sqrMagnitude*ship.Scale*ship.Scale<.01f;
@@ -21,10 +21,10 @@ public static class NavalCapitalAADeck
     public static Vector3 Crest(NavalShipDefinition ship,int side=1){Vector3 point=Bottom(ship,side);point.y=Top(ship);return point;}
     public static Vector3 Landing(NavalShipDefinition ship,int side=1){return new Vector3(side*LadderX,Top(ship),Z+.16f);}
     public static bool Upper(NavalWalkPoint p,NavalShipDefinition ship)
-    {return ship.CapitalShip&&p.Y>=Top(ship)-.12f/ship.Scale&&Mathf.Abs(p.Z-Z)<1.2f&&Mathf.Abs(p.X)<HalfWidth;}
+    {return ship.CapitalShip&&!ship.Bismarck&&p.Y>=Top(ship)-.12f/ship.Scale&&Mathf.Abs(p.Z-Z)<1.2f&&Mathf.Abs(p.X)<HalfWidth;}
     public static bool Ladder(Vector3 p,NavalShipDefinition ship)
     {
-        if(!ship.CapitalShip)return false;
+        if(!ship.CapitalShip||ship.Bismarck)return false;
         Vector3 basePoint=Bottom(ship,p.x<0?-1:1);
         return Mathf.Abs(p.x-basePoint.x)*ship.Scale<.8f&&(Mathf.Abs(p.z-basePoint.z)*ship.Scale<.8f||Mathf.Abs(p.y-Top(ship))*ship.Scale<.2f&&p.z>=Z+.12f&&p.z<=basePoint.z+.1f)&&
             p.y>=ship.WeatherDeck-.1f&&p.y<=Top(ship)+.15f;

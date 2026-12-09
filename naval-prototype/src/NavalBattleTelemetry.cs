@@ -27,7 +27,16 @@ public sealed class NavalBattleTelemetry : MonoBehaviour
     frameTimes.Sort();
     float p95=frameTimes[Mathf.CeilToInt(frameTimes.Count*.95f)-1];
     var own=world.PlayerHull;var other=world.EnemyBoat!=null?world.EnemyBoat.GetComponent<NavalRamDamage>():null;
-  Debug.Log("[NavalPrototype] Performance v483: era="+NavalSessionSettings.Era+" mission="+(world.AirRaidMission?"airraid":world.ConvoyMission?"convoy7":"duel")+" ships="+(own!=null?own.Definition.Name:"none")+"/"+(other!=null?other.Hull.Definition.Name:"none")+
+    int activeHulls=0,descendingHulls=0;
+    if(world.ConvoyMission)
+        foreach(var member in world.ConvoyHulls())
+            if(member!=null)
+            {
+                if(member.Sunk)descendingHulls++;
+                else activeHulls++;
+            }
+    Debug.Log("[NavalPrototype] Performance v498: era="+NavalSessionSettings.Era+" mission="+(world.AirRaidMission?"airraid":world.ConvoyMission?"convoy7":"duel")+" ships="+(own!=null?own.Definition.Name:"none")+"/"+(other!=null?other.Hull.Definition.Name:"none")+
+     (world.ConvoyMission?" active_hulls="+activeHulls+" sinking_hulls="+descendingHulls:"")+
      " fps="+(frames/elapsed).ToString("F1")+
      (battleFrames>0?" battle_avg_fps="+(battleFrames/battleSeconds).ToString("F1")+" battle_sample_s="+battleSeconds.ToString("F1"):"")+
      " fixed_step_ms="+(Time.fixedDeltaTime*1000f).ToString("F2")+" fixed_steps_per_frame="+((float)fixedSteps/Mathf.Max(1,frames)).ToString("F2")+" frame_ms="+(elapsed*1000f/Mathf.Max(1,frames)).ToString("F2")+" p95_ms="+p95.ToString("F2")+" cpu_ms avg/frame / max single call / max sampled frame (inclusive): "+NavalPerformance.AutoReport());
@@ -55,6 +64,7 @@ public sealed class NavalBattleTelemetry : MonoBehaviour
   if(hull.Fire!=null)Debug.Log("[NavalPrototype] Fire visuals: ship="+hull.Root.name+" "+hull.Fire.VisualDiagnostics);
   if(hull.Definition.Destroyer)Debug.Log("[NavalPrototype] Open gun attack: ship="+hull.Root.name+" "+controls.GunAttackDiagnostics);
   if(controls.AirDefense!=null)Debug.Log("[NavalPrototype] AA state: ship="+hull.Root.name+controls.AirDefense.Diagnostics);
+ if(hull.Definition.Bismarck)Debug.Log("[NavalPrototype] Rangefinder: ship="+hull.Root.name+" observer="+controls.BismarckObserverReady+" optics="+controls.BismarckOpticsManned);
   if(controls.Torpedoes!=null)Debug.Log("[NavalPrototype] Torpedo battery: ship="+hull.Root.name+" "+controls.Torpedoes.Diagnostics);
   if(controls.HasMainBattery)Debug.Log("[NavalPrototype] Main battery state: ship="+hull.Root.name+" "+controls.MainBatteryDiagnostics);
   Debug.Log("[NavalPrototype] Combat state: ship="+hull.Root.name+" guns="+controls.WorkingGuns+"/"+controls.GunCount+" heel_inhibited="+controls.HeelInhibitedGuns+

@@ -40,7 +40,7 @@ public sealed class NavalShipPhysics : MonoBehaviour
         float width=Mathf.Max(BoatDimensions.HalfWidth,hull.Definition.HullHalfWidth(0f));
         Vector3 x=pose.MultiplyVector(Vector3.right*width);
         Vector3 y=pose.MultiplyVector(Vector3.up*((high-low)*.5f));
-        Vector3 z=pose.MultiplyVector(Vector3.forward*BoatDimensions.HalfLength);
+        Vector3 z=pose.MultiplyVector(Vector3.forward*hull.Definition.HullHalfLength);
         waterBoundsCenter=pose.MultiplyPoint3x4(Vector3.up*((low+high)*.5f));
         waterBoundsExtent=new Vector3(Mathf.Abs(x.x)+Mathf.Abs(y.x)+Mathf.Abs(z.x),
             Mathf.Abs(x.y)+Mathf.Abs(y.y)+Mathf.Abs(z.y),Mathf.Abs(x.z)+Mathf.Abs(y.z)+Mathf.Abs(z.z))+Vector3.one*.01f;

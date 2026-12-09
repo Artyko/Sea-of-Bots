@@ -79,6 +79,45 @@ public sealed class NavalBoxMerger
         return working;
     }
 }
+// Only fixed hull geometry uses this preprocessing. Snap numerically
+// equivalent faces to one coordinate before grouping adjacent boxes.
+public static class NavalColliderFaces
+{
+    public static List<NavalSolidBox> Normalize(List<NavalSolidBox> boxes,float epsilon)
+    {
+        var result=new List<NavalSolidBox>(boxes);
+        if(epsilon<=0f||boxes.Count<2)return result;
+        var faces=new float[boxes.Count*2];
+        var coordinates=new Dictionary<float,float>(faces.Length);
+        for(int axis=0;axis<3;axis++)
+        {
+            for(int i=0;i<boxes.Count;i++)
+            {
+                faces[i*2]=boxes[i].Low(axis);
+                faces[i*2+1]=boxes[i].High(axis);
+            }
+            Array.Sort(faces);
+            coordinates.Clear();
+            float coordinate=faces[0];
+            foreach(float face in faces)
+            {
+                if(face-coordinate>epsilon)coordinate=face;
+                coordinates[face]=coordinate;
+            }
+            for(int i=0;i<boxes.Count;i++)
+            {
+                var box=result[i];
+                float low=coordinates[box.Low(axis)],high=coordinates[box.High(axis)];
+                if(low>=high)continue;
+                if(axis==0){box.MinX=low;box.MaxX=high;}
+                else if(axis==1){box.MinY=low;box.MaxY=high;}
+                else {box.MinZ=low;box.MaxZ=high;}
+                result[i]=box;
+            }
+        }
+        return result;
+    }
+}
 public static class NavalBoxHitResolver
 {
     // Closest actual source box; deterministic tie at shared edges, independent of merge order.

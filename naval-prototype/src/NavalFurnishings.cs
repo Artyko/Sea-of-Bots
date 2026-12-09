@@ -12,6 +12,14 @@ public sealed class NavalFurnishings : MonoBehaviour
   var palette=new Material[]{wood,trim,iron,rope,canvas,glow};int first=hull.Voxels.Count;
   foreach(var box in NavalFurnishingLayout.Build(hull.Definition)){
    if(hull.Cargo!=null&&(box.Item.Contains("cask")||box.Item.Contains("Cask")||box.Item.Contains("Cargo crate")||box.Item=="Lashed cargo crate"))continue;
+   if(hull.Definition.Bismarck)
+   {
+    var cell=hull.AddVoxel(hull.Root,palette[box.Palette],new Vector3(box.X,box.Y,box.Z),
+        new Vector3(box.Width,box.Height,box.Depth),false,false);
+    cell.gameObject.name="NavalPrototype_"+box.Item;
+    cell.SetNonPhysicalDecoration(true);cell.Metallic=true;cell.Flammable=false;
+    continue;
+   }
    int begin=hull.Voxels.Count;
    hull.AddDecorationBox(hull.Root,palette[box.Palette],new Vector3(box.X,box.Y,box.Z),new Vector3(box.Width,box.Height,box.Depth),true);
    for(int i=begin;i<hull.Voxels.Count;i++)hull.Voxels[i].gameObject.name="NavalPrototype_"+box.Item;

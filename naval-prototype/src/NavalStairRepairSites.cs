@@ -4,7 +4,7 @@ using System.Collections.Generic;
 public static class NavalStairRepairSites
 {
     public static int Flight(NavalWalkPoint p,NavalShipDefinition ship){
-        if(ship.Destroyer||Math.Abs(p.X)>ship.StairWidth*.5f||p.Z<=-3f||p.Z>=.5f)return -1;
+        if(ship.Destroyer||ship.Bismarck||Math.Abs(p.X)>ship.StairWidth*.5f||p.Z<=-3f||p.Z>=.5f)return -1;
         for(int f=0;f<ship.DeckCount-1;f++){
             float offset=f==0?0:ship.UpperDeckOffset,floor=f==0?ship.HoldFloor:ship.UpperStairFloor;
             if(Math.Abs(p.Y-offset-NavalWalkRoutes.SurfaceY(p.Z,floor))*ship.Scale<.25f)return f;

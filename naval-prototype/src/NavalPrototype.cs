@@ -168,15 +168,16 @@ public partial class NavalTestWorld : MonoBehaviour
         NavalEra era;string mapError;
         if(!NavalWorldMap.TryGetSeaContext(out waterCenter,out era,out mapError))
             throw new InvalidOperationException(mapError);
-        NavalSessionSettings.Configure(era);
+        NavalSessionSettings.Configure(era,NavalWorldMap.IsBismarckTrial());
         ConfigureConvoy();
-        if(ConvoyMission)Active=this;
+        if(ConvoyMission||NavalSessionSettings.BismarckTrial)Active=this;
+        if(NavalSessionSettings.BismarckTrial)ApplyConvoyPhysicsStep();
         GameObject mapRoot=new GameObject("NavalPrototype_SeaMap");mapRoot.transform.SetParent(transform,false);
         seaMap=mapRoot.AddComponent<NavalWorldMap>();seaMap.Initialize(player,waterCenter);
         Material wood = MakeMaterial(new Color(0.30f, 0.19f, 0.115f));
         Material lightWood = MakeMaterial(new Color(0.66f, 0.51f, 0.32f));
-        Material deckWood = MakeMaterial(new Color(0.47f, 0.375f, 0.255f));
-        Material alternatePlank = MakeMaterial(new Color(0.515f, 0.466f, 0.285f));
+        Material deckWood = MakeMaterial(NavalSessionSettings.BismarckTrial?new Color(.75f,.61f,.41f):new Color(.47f,.375f,.255f));
+        Material alternatePlank = MakeMaterial(NavalSessionSettings.BismarckTrial?new Color(.65f,.50f,.32f):new Color(.515f,.466f,.285f));
         Material blackMast = MakeMaterial(new Color(0.025f, 0.025f, 0.03f));
         // A readable slate-grey upper belt and oxide-red underwater body.
         // The old near-black mast material made the whole ironclad look like
@@ -188,7 +189,7 @@ public partial class NavalTestWorld : MonoBehaviour
         water = new GameObject("NavalPrototype_WaveOcean").transform;
         water.SetParent(transform, false); water.position = waterCenter;
         ocean = water.gameObject.AddComponent<NavalWater>();
-        ocean.Initialize(ConvoyMission);
+        ocean.Initialize(ConvoyMission,NavalSessionSettings.BismarckTrial);
         ocean.Focus = ViewCamera!=null?ViewCamera.transform.position:startPosition;
         seaMap.SetOcean(ocean);
         ocean.Amplitude = 0.65f;
@@ -230,8 +231,9 @@ public partial class NavalTestWorld : MonoBehaviour
         Active = this;
         if(GetComponent<NavalBattleTelemetry>()==null)gameObject.AddComponent<NavalBattleTelemetry>();
         if(ConvoyMission)SpawnConvoy();else ToggleEnemy();
+        if(NavalSessionSettings.BismarckTrial)StartAirRaid();
         rough=era==NavalEra.Sail;
-        Debug.Log("[NavalPrototype] v483 "+era+" ships and waves started on native editor map.");
+        Debug.Log("[NavalPrototype] v498 "+era+" ships and waves started on native editor map.");
     }
 
     private Material MakeMaterial(Color color)
@@ -265,7 +267,7 @@ public partial class NavalTestWorld : MonoBehaviour
     public void ReturnToDeck()
     {
         if (player == null || boat == null || (hull != null && hull.Sunk)) return;
-        MovePlayer(boat.TransformPoint(hull.Definition.Destroyer?new Vector3(5.2f/hull.WorldScale,hull.Definition.WeatherDeck,0):hull.Definition.CapitalShip?NavalCapitalLayout.PlayerStart(hull.Definition):new Vector3(0f, hull.Definition.WeatherDeck, -5f)) + Vector3.up * (footOffset + 0.08f));
+        MovePlayer(boat.TransformPoint(hull.Definition.Bismarck?new Vector3(1.65f,hull.Definition.WeatherDeck,0f):hull.Definition.Destroyer?new Vector3(5.2f/hull.WorldScale,hull.Definition.WeatherDeck,0):hull.Definition.CapitalShip?NavalCapitalLayout.PlayerStart(hull.Definition):new Vector3(0f, hull.Definition.WeatherDeck, -5f)) + Vector3.up * (footOffset + 0.08f));
     }
     public void ReturnToStart()
     {
@@ -299,7 +301,7 @@ public partial class NavalTestWorld : MonoBehaviour
         if(boat==null||!SimulationActive)return;
         if(ConvoyMission){UpdateConvoyInput();TickConvoy();}
         if(Spectating)UpdateSpectator();else RememberLiveCamera();
-        if(Time.unscaledDeltaTime>.15f&&Time.unscaledTime>=slowFrameLogAt){slowFrameLogAt=Time.unscaledTime+2f;Debug.Log("[NavalPrototype] Long frame v483: milliseconds="+(Time.unscaledDeltaTime*1000f).ToString("F1"));}
+        if(Time.unscaledDeltaTime>.15f&&Time.unscaledTime>=slowFrameLogAt){slowFrameLogAt=Time.unscaledTime+2f;Debug.Log("[NavalPrototype] Long frame v498: milliseconds="+(Time.unscaledDeltaTime*1000f).ToString("F1"));}
         UpdateBinoculars();ApplyBinocularZoom();
         UpdateHudInput();
         if(replaceEnemy){replaceEnemy=false;if(enemy==null)ToggleEnemy();}
@@ -349,16 +351,18 @@ public partial class NavalTestWorld : MonoBehaviour
         Vector3 riderOffset=!Spectating?player.transform.position-riderFoot:Vector3.zero;
         Vector3 localRider=boat.InverseTransformPoint(riderFoot);
         rudder=stations.IsFunctional(0)?NavalRigMath.StepRudder(rudder,turn,dt):0f;
-        heading += NavalRigMath.RudderRate(speed,rudder,hull.Definition.SteeringRateScale)*stations.SteeringFactor*dt/(1f+depth);
+        heading += NavalRigMath.RudderRate(speed,stations.AppliedRudder(rudder),hull.Definition.SteeringRateScale)*stations.SteeringFactor*dt/(1f+depth);
         Vector3 flatForward = Quaternion.Euler(0f, heading, 0f) * Vector3.forward;
         Vector3 flatRight = Quaternion.Euler(0f, heading, 0f) * Vector3.right;
-        float bowHeight = ocean.Height(boat.position.x + flatForward.x * 9f, boat.position.z + flatForward.z * 9f);
-        float sternHeight = ocean.Height(boat.position.x - flatForward.x * 9f, boat.position.z - flatForward.z * 9f);
-        float rightHeight = ocean.Height(boat.position.x + flatRight.x * 5.4f, boat.position.z + flatRight.z * 5.4f);
-        float leftHeight = ocean.Height(boat.position.x - flatRight.x * 5.4f, boat.position.z - flatRight.z * 5.4f);
-        float pitch = -Mathf.Atan2(bowHeight - sternHeight, 18f) * Mathf.Rad2Deg;
+        float foreSample=hull.Definition.Bismarck?hull.Definition.HullLength*.28f:9f;
+        float beamSample=hull.Definition.Bismarck?hull.Definition.HullBeam*.37f:5.4f;
+        float bowHeight = ocean.Height(boat.position.x + flatForward.x * foreSample, boat.position.z + flatForward.z * foreSample);
+        float sternHeight = ocean.Height(boat.position.x - flatForward.x * foreSample, boat.position.z - flatForward.z * foreSample);
+        float rightHeight = ocean.Height(boat.position.x + flatRight.x * beamSample, boat.position.z + flatRight.z * beamSample);
+        float leftHeight = ocean.Height(boat.position.x - flatRight.x * beamSample, boat.position.z - flatRight.z * beamSample);
+        float pitch = -Mathf.Atan2(bowHeight - sternHeight, 2f*foreSample) * Mathf.Rad2Deg;
         pitch += Mathf.Clamp(hull.WaterLongitudinalMoment / (BoatDimensions.HalfHoldArea * hull.VolumeScale) * 15f,-15f,15f);
-        float roll = Mathf.Atan2(rightHeight - leftHeight, 10.8f) * Mathf.Rad2Deg;
+        float roll = Mathf.Atan2(rightHeight - leftHeight, 2f*beamSample) * Mathf.Rad2Deg;
         roll=hull.Stability.Step(dt,NavalHullStability.Roll(boat),roll);
         // Added interior water increases draft; spring/damper approximates vertical buoyancy.
         float targetY = (bowHeight + sternHeight + rightHeight + leftHeight) * 0.25f - hull.Stability.Waterline - hull.SinkDepth;
@@ -441,19 +445,19 @@ public partial class NavalTestWorld : MonoBehaviour
             NavalHull ship=index==0?hull:enemy!=null?enemy.Hull:null;
             if(ship==null||ship.Root==null)continue;
             Vector3 local=ship.Root.InverseTransformPoint(point);
-            if(Mathf.Abs(local.x)<ship.Definition.HullHalfWidth(local.z)&&Mathf.Abs(local.z)<BoatDimensions.HalfLength&&local.y>=ship.Floor-.3f&&
+            if(Mathf.Abs(local.x)<ship.Definition.HullHalfWidth(local.z)&&Mathf.Abs(local.z)<ship.Definition.HullHalfLength&&local.y>=ship.Floor-.3f&&
                 NavalFloodAppearance.Clearance(ship.Root,ocean)<0f)return ocean.Height(point.x,point.z);
         }
         return WaterLevelAt(point);
     }
-    private bool TryInternalWater(NavalHull ship,Vector3 point,out float level)
+    internal bool TryInternalWater(NavalHull ship,Vector3 point,out float level)
     {
         level=0f;if(ship==null||ship.Root==null||ship.FloodEffectsHidden)return false;
         Vector3 local;
         NavalShipPhysics physics=ship.PhysicsBody;
         if(physics==null)local=ship.Root.InverseTransformPoint(point);
         else if(!physics.TryWaterLocalPoint(point,out local))return false;
-        if(Mathf.Abs(local.x)>=ship.Definition.HullHalfWidth(local.z)-0.125f||Mathf.Abs(local.z)>=BoatDimensions.HalfLength-0.125f||
+        if(Mathf.Abs(local.x)>=ship.Definition.HullHalfWidth(local.z)-0.125f||Mathf.Abs(local.z)>=ship.Definition.HullHalfLength-0.125f||
             local.y<ship.Floor-0.3f||local.y>=ship.Definition.RimY)return false;
         float depth=ship.WaterDepthAt(local);
         // An empty cell is dry even when the outside sea is above this deck.
@@ -577,7 +581,11 @@ public partial class NavalTestWorld : MonoBehaviour
         // At battle ranges nearly half of all support casts were aimed at the
         // remote enemy ship. A conservative local-space broad phase makes
         // those calls free and cannot reject a foot point over the hull.
-        if(!NavalRiderSupportMath.NearShip(localSole.x,localSole.z,radius,ship.lossyScale.x))
+        var supportHull=NavalPhysicsQueries.RegisteredHullFor(ship);
+        float scale=ship.lossyScale.x;
+        float halfLength=supportHull!=null?supportHull.Definition.HullHalfLength:BoatDimensions.HalfLength;
+        float halfWidth=supportHull!=null?supportHull.Definition.HullBeam*.5f/supportHull.WorldScale:BoatDimensions.HalfWidth;
+        if(!NavalRiderSupportMath.NearShip(localSole.x,localSole.z,radius,scale,halfLength,halfWidth))
         {
             if(slotA){supportSoleA=actualSole;supportPositionA=ship.position;supportRotationA=ship.rotation;playerSupportShipA=ship;playerSupportFrameA=frame;playerSupportResultA=false;playerSupportProbeA=0;}
             else {supportSoleB=actualSole;supportPositionB=ship.position;supportRotationB=ship.rotation;playerSupportShipB=ship;playerSupportFrameB=frame;playerSupportResultB=false;playerSupportProbeB=0;}

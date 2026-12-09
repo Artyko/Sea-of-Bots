@@ -67,12 +67,12 @@ public partial class NavalStations
             mount.Root.localRotation = Quaternion.Euler(0,mount.Yaw,0);
             mount.Barrels.localRotation = Quaternion.Euler(-pitch,0,0);
         }
-        if (Input.GetMouseButtonDown(0) && mount.Reload <= 0 && NavalCapitalLayout.Bears(selected,mount.Yaw))
+        if (Input.GetMouseButtonDown(0) && mount.Reload <= 0 && NavalCapitalLayout.Bears(hull.Definition,selected,mount.Yaw))
         {
             int before = mount.Ammo;
             FireCapitalTube(mount,selected,-1);
             if (mount.Ammo > 0) FireCapitalTube(mount,selected,1);
-            if (mount.Ammo < before) mount.Reload = NavalCapitalLayout.Reload;
+            if (mount.Ammo < before) mount.Reload = CapitalReload;
         }
         return true;
     }
@@ -94,7 +94,7 @@ public partial class NavalStations
             float left=capitalTurrets[playerCapitalSlot].Reload;
             Rect bar=new Rect(Screen.width*.5f-110,Screen.height-178,220,16);
             Color saved=GUI.color;GUI.color=new Color(.12f,.14f,.15f,.85f);GUI.DrawTexture(bar,Texture2D.whiteTexture);
-            GUI.color=new Color(.48f,.65f,.67f,.85f);GUI.DrawTexture(new Rect(bar.x,bar.y,bar.width*(1f-Mathf.Clamp01(left/NavalCapitalLayout.Reload)),bar.height),Texture2D.whiteTexture);GUI.color=saved;
+            GUI.color=new Color(.48f,.65f,.67f,.85f);GUI.DrawTexture(new Rect(bar.x,bar.y,bar.width*(1f-Mathf.Clamp01(left/CapitalReload)),bar.height),Texture2D.whiteTexture);GUI.color=saved;
             GUI.Label(new Rect(bar.x,bar.y-20,260,20),left>0?"Перезарядка ГК: "+left.ToString("F1")+" с":"ГК готов к залпу");
         }
         if(playerCapitalSlot>=0)GUI.Label(new Rect(Screen.width*.5f-6,Screen.height*.5f-12,20,24),"+");

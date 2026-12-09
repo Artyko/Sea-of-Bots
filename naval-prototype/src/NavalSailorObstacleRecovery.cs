@@ -19,7 +19,7 @@ public partial class NavalRepairSailor
         var world=NavalTestWorld.Active;if(world==null||!movingInWater)return false;
         Vector3 point=boat.TransformPoint(p);return world.WaterLevelAt(point)>point.y+2.6f;
     }
-    private bool Supported(Vector3 p)
+    private bool Supported(Vector3 p,bool gapChecked=false)
     {
         if(!InsideWalkingDeck(p))return false;
         if(SubmergedNavigationPoint(p))return true;
@@ -28,7 +28,7 @@ public partial class NavalRepairSailor
         // Reject the candidate when any part of the body footprint overlaps a
         // destroyed deck cell, otherwise the escape grid plans into the same
         // hole that triggered recovery.
-        if(hull.DeckGapAt(p,NavigationRadius))return false;
+        if(!gapChecked&&hull.DeckGapAt(p,NavigationRadius))return false;
         return NavalPhysicsQueries.HasLocalSupport(hull,p);
     }
     private bool NavigationClear(Vector3 a,Vector3 b)
@@ -144,23 +144,32 @@ public partial class NavalRepairSailor
         if(!NavalRecoverySlice.Take(Time.frameCount,GetInstanceID()))return true;
         long slice=System.Diagnostics.Stopwatch.GetTimestamp();Vector3 target=escapeGoal;
         int found=-1,processed=0;
+        bool? targetGap=null;
+        bool targetStairs=NavigationStairs(target);
+        float radius=NavigationRadius;
         while(escapeHead<escapeTail)
         {
             if(processed++>=4||NavalRecoverySlice.Expired(slice))return true;
             int current=escapeQueue[escapeHead++];Vector3 point=escapeNodes[current];
             float remaining=boat.TransformVector(target-point).magnitude;
             // Rejoin only through a clear segment, never merely because a node is closer.
-            bool approachStair=NavigationStairs(target)&&remaining<1.6f&&!hull.DeckGapAt(target,NavigationRadius);
-            if(current!=144&&remaining<8f&&(SubmergedNavigationPoint(target)||!hull.DeckGapAt(target,NavigationRadius))&&
-                (approachStair?NavigationClear(point,target):NavigationWalkClear(point,target)))
-            {found=current;break;}
+            if(current!=144&&remaining<8f)
+            {
+                if(!targetGap.HasValue)targetGap=hull.DeckGapAt(target,radius);
+                if(!targetGap.Value||SubmergedNavigationPoint(target))
+                {
+                    bool approachStair=targetStairs&&remaining<1.6f&&!targetGap.Value;
+                    if(approachStair?NavigationClear(point,target):NavigationWalkClear(point,target))
+                    {found=current;break;}
+                }
+            }
             for(int dz=-1;dz<=1;dz++)for(int dx=-1;dx<=1;dx++)
             {
                 if(Mathf.Abs(dx)+Mathf.Abs(dz)!=1)continue;
                 int x=current%17+dx,z=current/17+dz;if(x<0||x>16||z<0||z>16)continue;
                 int next=z*17+x;if(escapeState[next]==2||escapeState[next]==3)continue;
                 Vector3 candidate=escapeNodes[next];
-                if(escapeSupport[next]==0)escapeSupport[next]=(byte)((SubmergedNavigationPoint(candidate)||!hull.DeckGapAt(candidate,NavigationRadius))&&Supported(candidate)&&ClearBody(candidate)?1:3);
+                if(escapeSupport[next]==0)escapeSupport[next]=(byte)(Supported(candidate)&&ClearBody(candidate)?1:3);
                 escapeState[next]=escapeSupport[next];
                 if(escapeState[next]!=1)continue;
                 int link=current*4+(dx<0?0:dx>0?1:dz<0?2:3);

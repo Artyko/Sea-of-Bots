@@ -3,12 +3,18 @@ using System.Collections.Generic;
 public static class NavalRaisedBridge {
  public const float Rise=3.2f,Run=3.4f,StairX=2.2f,StairWidth=2.65f;
  public const int Steps=24;
- public static float Center(NavalShipDefinition s){return s.Destroyer?33f/s.Scale:s.CapitalShip?NavalCapitalLayout.BridgeZ:NavalConningTowerLayout.CenterZ;}
+ public static float Center(NavalShipDefinition s){return s.Bismarck?NavalBismarckLayout.BridgeZ:s.Destroyer?33f/s.Scale:s.CapitalShip?NavalCapitalLayout.BridgeZ:NavalConningTowerLayout.CenterZ;}
  public static float HalfWidth(NavalShipDefinition s){return s.Destroyer?3.5f/s.Scale:s.CapitalShip?.95f:NavalConningTowerLayout.HalfWidth;}
  public static float HalfDepth(NavalShipDefinition s){return s.Destroyer?3f/s.Scale:s.CapitalShip?.50f:NavalConningTowerLayout.HalfDepth;}
  public static float Base(NavalShipDefinition s){return s.Destroyer?NavalDestroyerLayout.Foredeck(s):s.WeatherDeck;}
  public static float Top(NavalShipDefinition s){return Base(s)+Rise/s.Scale;}
- public static NavalWalkPoint Entry(NavalShipDefinition s){if(s.Destroyer)return new NavalWalkPoint(0,Base(s),Center(s)+4f/s.Scale);return new NavalWalkPoint(0,Base(s),Center(s)+(s.CapitalShip?-1:1)*(HalfDepth(s)+(s.Destroyer?1.2f:.7f)/s.Scale));}
+ public const float CapitalVestibuleExtension=.18f;
+ public static float CapitalVestibuleLane(NavalShipDefinition s){return Center(s)-HalfDepth(s)-.01f;}
+ public static bool CapitalVestibule(NavalWalkPoint p,NavalShipDefinition s){
+  return s.CapitalShip&&Math.Abs(p.X)<HalfWidth(s)&&p.Z>Center(s)-HalfDepth(s)-CapitalVestibuleExtension&&
+   p.Z<=Center(s)-Run*.5f/s.Scale&&Math.Abs(p.Y-Base(s))*s.Scale<.45f;
+ }
+ public static NavalWalkPoint Entry(NavalShipDefinition s){if(s.Bismarck)return new NavalWalkPoint(0,Base(s),Center(s)-HalfDepth(s)-CapitalVestibuleExtension-1f/s.Scale);if(s.Destroyer)return new NavalWalkPoint(0,Base(s),Center(s)+4f/s.Scale);return new NavalWalkPoint(0,Base(s),Center(s)+(s.CapitalShip?-1:1)*(HalfDepth(s)+(s.Destroyer?1.2f:.7f)/s.Scale));}
  public static bool Upper(NavalWalkPoint p,NavalShipDefinition s){return s.SteamPowered&&p.Y>=Top(s)-.10f/s.Scale&&Math.Abs(p.X)<HalfWidth(s)+(s.CapitalShip?.76f:0f)&&Math.Abs(p.Z-Center(s))<HalfDepth(s);}
  public static bool Flight(NavalWalkPoint p,NavalShipDefinition s){
   if(!s.SteamPowered||Math.Abs(p.X-(s.Destroyer?2.1f:StairX)/s.Scale)>((s.Destroyer?2.4f:StairWidth)*.5f+.4f)/s.Scale||Math.Abs(p.Z-Center(s))>(Run*.5f+.5f)/s.Scale)return false;

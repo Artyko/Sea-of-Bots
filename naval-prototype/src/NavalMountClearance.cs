@@ -12,7 +12,7 @@ public partial class NavalStations {
   else {yaw[gun]=appliedYaw[gun];pitch[gun]=appliedPitch[gun];}
  }
  private RaycastHit[] fireClearHits=new RaycastHit[64];
- private bool ClearOwnGunLine(int gun){Vector3 muzzle=barrels[gun].TransformPoint(new Vector3(0,0,hull.Definition.GunMuzzleZ));int n=NavalRayQueries.Ray(muzzle,barrels[gun].forward,hull.Definition.HullLength,PhysicsManager.GetEnvironmentLayerMask(),ref fireClearHits);if(n<0){gunStatus[gun]="muzzle query overflow";return false;}
+ private bool ClearOwnGunLine(int gun,float tube=0f){Vector3 muzzle=barrels[gun].TransformPoint(new Vector3(tube,0,hull.Definition.GunMuzzleZ));int n=NavalRayQueries.Ray(muzzle,barrels[gun].forward,hull.Definition.HullLength,PhysicsManager.GetEnvironmentLayerMask(),ref fireClearHits);if(n<0){gunStatus[gun]="muzzle query overflow";return false;}
   for(int i=0;i<n;i++)if(fireClearHits[i].collider!=null&&fireClearHits[i].collider.transform.IsChildOf(boat)&&!fireClearHits[i].collider.transform.IsChildOf(guns[gun])){gunStatus[gun]="muzzle blocked by "+fireClearHits[i].collider.name;return false;}return true;
  }
 }

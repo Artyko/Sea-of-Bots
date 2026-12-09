@@ -38,11 +38,11 @@ public sealed class NavalBallastUnit
         Vector3 p=opening.LocalCenter;
         NavalBallastLayout.Dimensions d=NavalBallastLayout.For(hull.Definition);
         return p.x*Tank.X>0&&Mathf.Abs(p.x)>=Mathf.Abs(Tank.X)+d.Width*.5f-.15f&&Mathf.Abs(p.z-Tank.Z)<=d.Length*.5f+.15f&&
-            p.y>=Floor-.15f&&p.y<=NavalBallastLayout.Surface(Tank.X,p.z,Floor,hull.Definition)+.15f;
+            p.y>=Floor-.15f&&p.y<=NavalBallastLayout.TankSurface(Tank.X,p.z,Floor,hull.Definition)+.15f;
     }
     public Vector3 RepairAccess(Vector3 hole,Vector3 stand)
     {
-        NavalBallastLayout.Dimensions d=NavalBallastLayout.For(hull.Definition);float top=NavalBallastLayout.Surface(Tank.X,hole.z,Floor,hull.Definition);
+        NavalBallastLayout.Dimensions d=NavalBallastLayout.For(hull.Definition);float top=NavalBallastLayout.TankSurface(Tank.X,hole.z,Floor,hull.Definition);
         if(stand.y>=top-.1f)return new Vector3(Mathf.Clamp(hole.x,Tank.X-d.Width*.5f,Tank.X+d.Width*.5f),top+.015f,hole.z);
         return new Vector3(Mathf.Sign(Tank.X)*(Mathf.Abs(Tank.X)-d.Width*.5f-.015f),Mathf.Clamp(hole.y,Floor,top),hole.z);
     }
@@ -86,7 +86,8 @@ public partial class NavalBilgeSystem
     {
         int decks=hull.Definition.SteamPowered?1:hull.Definition.MaintenanceDeckCount;
         transferTanks=new NavalBallastTank[4*decks];
-        for(int deck=0;deck<decks;deck++)BuildBallastDeck(hull.Definition.SteamPowered?metal:wood,trim,hull.Definition.MaintenanceFloor(deck)-(hull.Definition.Destroyer?1.4f/hull.WorldScale:0));
+        float recess=hull.Definition.Bismarck?1.65f:hull.Definition.Destroyer?1.4f:0f;
+        for(int deck=0;deck<decks;deck++)BuildBallastDeck(hull.Definition.SteamPowered?metal:wood,trim,hull.Definition.MaintenanceFloor(deck)-recess/hull.WorldScale);
     }
     private void BuildBallastDeck(Material wood,Material trim,float floor)
     {

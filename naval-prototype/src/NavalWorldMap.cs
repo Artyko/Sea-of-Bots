@@ -34,6 +34,12 @@ public partial class NavalWorldMap : MonoBehaviour
     private readonly NavalBoundsIndex sceneryIndex=new NavalBoundsIndex();
     private QueryCache Cache(Transform ship)
     {int id=ship.GetInstanceID();QueryCache cache;if(!queries.TryGetValue(id,out cache)){cache=new QueryCache();queries.Add(id,cache);}return cache;}
+    public static bool IsBismarckTrial()
+    {
+        foreach(var placed in Object.FindObjectsByType<ObjectPlacedInLevel>(FindObjectsSortMode.None))
+            if(placed.name==NavalEraMarker.BismarckWater)return true;
+        return false;
+    }
     public static bool TryGetSeaOrigin(out Vector3 point)
     {NavalEra era;string error;return TryGetSeaContext(out point,out era,out error);}
     public static bool TryGetSeaContext(out Vector3 point,out NavalEra era,out string error)
@@ -134,7 +140,7 @@ public partial class NavalWorldMap : MonoBehaviour
         float bottom=equipment!=null?equipment.Hull.Floor*scale-.3f:-2.5f*scale;
         float top=equipment!=null?equipment.Hull.Definition.RimY*scale:2.25f*scale;
         offset=Vector3.up*((bottom+top)*.5f);
-        half=new Vector3(((equipment!=null?equipment.Hull.Definition.HullBeam*.5f/scale:BoatDimensions.HalfWidth)+.2f)*scale,(top-bottom)*.5f,(BoatDimensions.HalfLength+.25f)*scale);
+        half=new Vector3(((equipment!=null?equipment.Hull.Definition.HullBeam*.5f/scale:BoatDimensions.HalfWidth)+.2f)*scale,(top-bottom)*.5f,((equipment!=null?equipment.Hull.Definition.HullHalfLength:BoatDimensions.HalfLength)+.25f)*scale);
     }
     private struct ClearanceMemo {public Transform Ship;public Vector3 Point,Direction;public float Range,Result,Until;}
     private readonly ClearanceMemo[] clearances=new ClearanceMemo[32];private int clearanceCursor;

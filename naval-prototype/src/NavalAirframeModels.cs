@@ -34,9 +34,9 @@ public sealed partial class NavalAirRaid
         Part(body, "Stepped nose", new Vector3(0, .12f, .6f + fuselageLength*.50f),
             new Vector3(shoulder*.79f, belly*.72f, bomber ? 2.0f : 1.35f), canvas);
         Part(body, "Tapered rear fuselage", new Vector3(0, .05f, -fuselageLength*.73f),
-            new Vector3(shoulder*.62f, belly*.63f, fuselageLength*.69f), frame);
+            new Vector3(shoulder*.62f, belly*.63f, fuselageLength*.69f), frame,NavalAircraftPartKind.TailStructure);
         Part(body, "Rear fuselage tip", new Vector3(0, .20f, -fuselageLength*1.12f),
-            new Vector3(shoulder*.42f, belly*.48f, fuselageLength*.3f), frame);
+            new Vector3(shoulder*.42f, belly*.48f, fuselageLength*.3f), frame,NavalAircraftPartKind.TailStructure);
         float pilotY = belly*.5f;
         float pilotZ = bomber ? 2.55f : 1.65f;
         Part(body, "Pilot", new Vector3(0, pilotY+.21f, pilotZ),
@@ -44,16 +44,16 @@ public sealed partial class NavalAirRaid
         Part(body, "Glazing frame", new Vector3(0, pilotY+.10f, pilotZ+.49f),
             new Vector3(shoulder*.66f, .26f, .43f), canvas);
         Part(body, "Tailplane", new Vector3(0, .25f, -fuselageLength*1.14f),
-            new Vector3(bomber ? 8f : 5.7f, .22f, 1.72f), canvas);
+            new Vector3(bomber ? 8f : 5.7f, .22f, 1.72f), canvas,NavalAircraftPartKind.Tailplane);
         if (!bomber)
             Part(body, "Central tail fin", new Vector3(0, 1.10f, -fuselageLength*1.13f),
-                new Vector3(.25f, 1.75f, 1.36f), marking);
+                new Vector3(.25f, 1.75f, 1.36f), marking,NavalAircraftPartKind.TailFin);
 
         for (int side = -1; side <= 1; side += 2)
         {
             if (bomber)
                 Part(body, "Twin tail fin", new Vector3(side*3.1f, 1.13f, -fuselageLength*1.13f),
-                    new Vector3(.28f, 1.85f, 1.44f), marking);
+                    new Vector3(.28f, 1.85f, 1.44f), marking,NavalAircraftPartKind.TailFin);
             int panels = bomber ? 12 : 9;
             float segment = halfSpan/panels;
             for (int panel = 0; panel < panels; panel++)

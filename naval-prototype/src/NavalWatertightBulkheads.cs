@@ -1,11 +1,12 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
 // Shared hinged steel closures. Geometry, crew clearance and flood edges use the same positions.
-public sealed class NavalWatertightBulkheads:MonoBehaviour {
- private sealed class Door {public Transform Leaf;public float Angle;public bool HeldOpen;public Vector3 Post;public readonly List<NavalHullVoxel> Cells=new List<NavalHullVoxel>();}
- private sealed class Edge {public int Index;public float Previous;public Vector3 Top;public NavalHullVoxel Panel;public Door Door;}
+public sealed partial class NavalWatertightBulkheads:MonoBehaviour {
+ private sealed class Door {public Transform Leaf;public float Angle,ClosedYaw;public int Swing;public bool HeldOpen;public Vector3 Post;public readonly List<NavalHullVoxel> Cells=new List<NavalHullVoxel>();}
+ private sealed class Edge {public int Index;public bool Right;public float Previous=float.NegativeInfinity;public Vector3 Top;public NavalHullVoxel Panel;public Door Door;}
  private readonly List<Door> doors=new List<Door>();private readonly List<Edge> edges=new List<Edge>();private NavalHull hull;private Door nearest;
  public void Initialize(NavalHull owner,Material steel){hull=owner;var s=hull.Definition;var grid=hull.Flood;float q=hull.WorldScale;
+  if(s.Bismarck){BuildBismarckBulkheads(steel);return;}
   foreach(int row in NavalDestroyerAccess.BulkheadRows){float z=(grid.Z(row*grid.Columns)+grid.Z((row+1)*grid.Columns))*.5f;var pair=new Door[2];
    for(int side=-1;side<=1;side+=2){var d=new Door();pair[side<0?0:1]=d;d.Post=new Vector3(side*5.2f/q,s.HoldFloor,z);d.Leaf=new GameObject("Watertight door").transform;d.Leaf.SetParent(transform,false);d.Angle=90;d.Leaf.localRotation=Quaternion.Euler(0,side*90,0);d.Leaf.localPosition=d.Post+new Vector3(side*1.6f/q,0,0);int first=hull.Voxels.Count;
     hull.AddDecorationBox(d.Leaf,steel,new Vector3(-side*1.6f/q,2.8f/q,0),new Vector3(3.2f,5.6f,.12f)/q,true);for(int n=first;n<hull.Voxels.Count;n++){var c=hull.Voxels[n];c.Metallic=true;c.Flammable=false;c.MovableEquipment=true;c.InternalBarrier=true;d.Cells.Add(c);}new NavalRepairableMechanism(hull,d.Cells,false,false,"Водонепроницаемая дверь");doors.Add(d);
@@ -22,11 +23,11 @@ public sealed class NavalWatertightBulkheads:MonoBehaviour {
   nearest=null;float best=2f;
   foreach(var door in doors){bool near=false;foreach(var worker in hull.RepairWorkers)if(worker!=null&&!worker.Stranded&&hull.Root.TransformVector(worker.CarriedPosition-door.Post).sqrMagnitude<16){near=true;break;}
    if(!world.Spectating&&world.PlayerHull!=null){Vector3 player=world.PlayerFootPoint;float d=Vector3.Distance(hull.Root.TransformPoint(door.Post),player);if(d<4)near=true;if(d<best&&!Broken(door)){nearest=door;best=d;}}
-   float next=Mathf.MoveTowards(door.Angle,near||door.HeldOpen||hull.Volume<1f||Broken(door)?90:0,90*dt);if(Mathf.Abs(next-door.Angle)<.001f)continue;door.Angle=next;door.Leaf.localRotation=Quaternion.Euler(0,next*(door.Post.x<0?-1:1),0);foreach(var cell in door.Cells)hull.NoteCellMoved(cell);
+   float next=Mathf.MoveTowards(door.Angle,near||door.HeldOpen||hull.Volume<1f&&!hull.Definition.Bismarck||Broken(door)?90:0,90*dt);if(Mathf.Abs(next-door.Angle)<.001f)continue;door.Angle=next;int swing=door.Swing==0?(door.Post.x<0?-1:1):door.Swing;door.Leaf.localRotation=Quaternion.Euler(0,door.ClosedYaw+next*swing,0);foreach(var cell in door.Cells)hull.NoteCellMoved(cell);
   }
  }
  private void OnGUI(){if(nearest!=null)GUI.Box(new Rect(Screen.width*.5f-230,Screen.height-200,460,30),"K — "+(nearest.HeldOpen?"вернуть автозакрытие":"закрепить дверь открытой"));}
  private void LateUpdate(){if(nearest!=null&&Input.GetKeyDown(KeyCode.K))nearest.HeldOpen=!nearest.HeldOpen;}
- public void RestoreSills(){foreach(var edge in edges)hull.Flood.ForwardSill[edge.Index]=edge.Previous;}
- public void ApplySills(){foreach(var e in edges){e.Previous=hull.Flood.ForwardSill[e.Index];bool open=e.Door!=null?(e.Door.Angle>65||Broken(e.Door)):e.Panel==null||e.Panel.Missing||e.Panel.Detached;if(!open)hull.Flood.ForwardSill[e.Index]=Mathf.Max(e.Previous,hull.Root.TransformPoint(e.Top).y);}}
+ public void RestoreSills(){foreach(var edge in edges)(edge.Right?hull.Flood.RightSill:hull.Flood.ForwardSill)[edge.Index]=edge.Previous;}
+ public void ApplySills(){foreach(var e in edges){var sills=e.Right?hull.Flood.RightSill:hull.Flood.ForwardSill;e.Previous=sills[e.Index];bool open=e.Door!=null?(e.Door.Angle>65||Broken(e.Door)):e.Panel==null||e.Panel.Missing||e.Panel.Detached;if(!open)sills[e.Index]=e.Right?float.PositiveInfinity:Mathf.Max(e.Previous,hull.Root.TransformPoint(e.Top).y);}}
 }

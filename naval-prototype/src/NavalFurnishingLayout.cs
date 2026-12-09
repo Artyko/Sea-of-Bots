@@ -15,6 +15,26 @@ public static class NavalFurnishingLayout
  public static List<NavalFurnishingBox> Build(NavalShipDefinition ship)
  {
   var boxes=new List<NavalFurnishingBox>();float s=ship.Scale;
+  if(ship.Bismarck)
+  {
+   for(int deck=0;deck<2;deck++)
+   for(int side=-1;side<=1;side+=2)
+   foreach(float metres in new[]{-83f,-69f,-33f,-11f,14f,38f,68f,88f})
+   {
+    float z=metres/s,floor=ship.MaintenanceFloor(deck),x=side*(ship.HullHalfWidth(z)-.19f);
+    Box(boxes,deck==0?"Pump connection cabinet":"Crew locker",deck==0?2:1,x,floor+.82f/s,z,.55f,1.64f,1.8f,s);
+    Box(boxes,"Panel inset",2,x-side*.30f/s,floor+1.12f/s,z,.08f,.52f,1.36f,s);
+    Box(boxes,"Locker latch",5,x-side*.355f/s,floor+.78f/s,z+.22f/s,.10f,.14f,.22f,s);
+    Box(boxes,"Recessed lamp housing",2,x+side*.24f/s,floor+2.55f/s,z,.44f,.24f,.72f,s);
+    Box(boxes,"Lamp diffuser",5,x+side*.20f/s,floor+2.42f/s,z,.29f,.08f,.63f,s);
+    if(deck==0)
+    {
+     Box(boxes,"Service line",3,x+side*.25f/s,floor+2.08f/s,z-.7f/s,.14f,.14f,2.4f,s);
+     Box(boxes,"Service flange",2,x+side*.25f/s,floor+2.08f/s,z,.27f,.27f,.15f,s);
+    }
+   }
+   return boxes;
+  }
   // The large robot capsule and the steam stores need an uncluttered interior.
   // Deck machinery and the conning tower already provide the steam-era detail.
   if(ship.SteamPowered)return boxes;

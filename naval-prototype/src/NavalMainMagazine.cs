@@ -30,7 +30,8 @@ public sealed partial class NavalFireSystem
             for(int i=0;i<magazineReady.Length;i++)magazineReady[i]=MagazineFunctional(heavyMagazines[i]);
         }
         if(slot<0||slot>=heavyMagazines.Count)return false;
-        return !heavyMagazines[slot].Powder.Spent&&!heavyMagazines[slot].Collapsed&&magazineReady[slot];
+        var magazine=heavyMagazines[slot];
+        return !magazine.Powder.Spent&&(!hull.Definition.Bismarck||!magazine.Powder.Wet)&&!magazine.Collapsed&&magazineReady[slot];
     }
     private bool MagazineFunctional(NavalFireTarget target){if(target==null||target.Powder.Spent||target.Collapsed)return false;int count=0;foreach(var cell in target.PowderCells)if(cell!=null&&!cell.Missing&&!cell.Detached)count++;return count*2>=target.PowderCells.Count;}
     public bool MainBatteryMagazineFunctional
@@ -41,17 +42,36 @@ public sealed partial class NavalFireSystem
             return false;
         }
     }
+    private void ReviewBismarckMagazineFlood(NavalTestWorld world,NavalFireTarget target)
+    {
+        if(!target.Powder.Lit)return;
+        Vector3 valve=target.PowderPoint+new Vector3(3.2f/hull.WorldScale,0f,0f);
+        valve.y=hull.Definition.MaintenanceFloor(1);
+        Vector3 point=hull.Root.TransformPoint(valve);
+        bool playerAtValve=world.PlayerHull==hull&&!world.Spectating&&
+            (world.PlayerFootPoint-point).sqrMagnitude<9f;
+        bool operated=playerAtValve&&Input.GetKey(KeyCode.M);
+        if(!operated&&target.Powder.Fuse<8f)
+            foreach(var sailor in hull.RepairWorkers)
+            {
+                if(sailor==null||sailor.Stranded)continue;
+                if((hull.Root.TransformPoint(sailor.CarriedPosition)-point).sqrMagnitude<9f){operated=true;break;}
+            }
+        if(!operated)return;
+        target.Powder.Douse();
+        Debug.Log("[NavalPrototype] Bismarck magazine isolated and flooded: slot="+target.MainSlot);
+    }
     private void BuildMainBatteryMagazine()
     {
         if(!hull.Definition.SteamPowered||hull.Definition.Destroyer)return;
-        for(int slot=0;slot<(hull.Definition.CapitalShip?NavalCapitalLayout.Turrets:1);slot++)BuildHeavyMagazine(slot);
+        for(int slot=0;slot<(hull.Definition.CapitalShip?hull.Definition.CapitalTurretCount:1);slot++)BuildHeavyMagazine(slot);
     }
     private void BuildHeavyMagazine(int slot)
     {
         Material armor=magazineMaterials[0],edge=magazineMaterials[1],brass=magazineMaterials[2];
         float scale=hull.WorldScale,w=NavalMainMagazineLayout.Width/scale,d=NavalMainMagazineLayout.Depth/scale;
         float floor=hull.Definition.HoldFloor,top=hull.Definition.WeatherDeck-.04f/scale,h=top-floor,t=.14f/scale;
-        Vector3 mount=hull.Definition.CapitalShip?NavalCapitalLayout.Mount(slot):new Vector3(0,0,NavalMainMagazineLayout.Z);
+        Vector3 mount=hull.Definition.CapitalShip?NavalCapitalLayout.Mount(hull.Definition,slot):new Vector3(0,0,NavalMainMagazineLayout.Z);
         Vector3 centre=new Vector3(mount.x,floor+h*.5f,mount.z);
         int first=hull.Voxels.Count;
         // Continuous armoured hoist trunk: the magazine is visibly and

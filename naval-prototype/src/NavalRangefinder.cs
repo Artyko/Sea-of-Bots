@@ -18,7 +18,7 @@ public partial class NavalTestWorld
 public partial class NavalStations
 {
  private readonly List<NavalHullVoxel> rangeBridge=new List<NavalHullVoxel>();
- private bool rangeBridgeKnown;private float rangeReview,rangeReading,rangeError;private Transform rangeTarget;
+ private bool rangeBridgeKnown,rangeRadar;private float rangeReview,rangeReading,rangeError;private Transform rangeTarget;
  private bool RangeBridgeReady(){
   if(!rangeBridgeKnown){rangeBridgeKnown=true;
    float z=NavalRaisedBridge.Center(hull.Definition),w=NavalRaisedBridge.HalfWidth(hull.Definition),top=NavalRaisedBridge.Top(hull.Definition);
@@ -31,11 +31,12 @@ public partial class NavalStations
   var world=NavalTestWorld.Active;
   if(EnemyControlled||world==null||world.Spectating||!hull.Definition.SteamPowered||playerCapitalSlot<0&&(active<=0||active==SailStation))return;
   Transform barrel;Vector3 muzzle;float velocity;
-  if(playerCapitalSlot>=0){barrel=capitalTurrets[playerCapitalSlot].Barrels;muzzle=barrel.TransformPoint(new Vector3(0,0,CapitalMuzzleZ));velocity=NavalCapitalLayout.Speed;}
+  if(playerCapitalSlot>=0){barrel=capitalTurrets[playerCapitalSlot].Barrels;muzzle=barrel.TransformPoint(new Vector3(0,0,CapitalMuzzleZ));velocity=CapitalSpeed;}
   else {barrel=barrels[active-1];muzzle=barrel.TransformPoint(new Vector3(0,0,hull.Definition.GunMuzzleZ));velocity=hull.Definition.ProjectileSpeed;}
   float sea=ocean.Height(muzzle.x,muzzle.z);
   float setting=NavalRangefinderMath.SeaRange(muzzle,barrel.forward*velocity+FiringPlatformVelocity(),sea);
-  bool available=world.RangefinderCrewReady&&RangeBridgeReady();
+  bool optical=hull.Definition.Bismarck?BismarckOpticsManned:world.RangefinderCrewReady&&RangeBridgeReady();
+  bool available=optical||hull.Definition.Bismarck;
   if(available&&Time.time>=rangeReview){
    rangeReview=Time.time+2f;Transform selected=null;float best=Mathf.Cos(25f*Mathf.Deg2Rad);
    foreach(var other in world.ConvoyHulls()){
@@ -47,10 +48,11 @@ public partial class NavalStations
    }
    // Ordinary duels are not enumerated by ConvoyHulls.
    if(!world.ConvoyMission&&world.EnemyBoat!=null){Vector3 d=world.EnemyBoat.position-muzzle;if(Vector3.Angle(Vector3.ProjectOnPlane(barrel.forward,Vector3.up),Vector3.ProjectOnPlane(d,Vector3.up))<25f)selected=world.EnemyBoat;}
-   rangeTarget=selected;
-   if(selected!=null){float actual=Vector3.ProjectOnPlane(selected.position-muzzle,Vector3.up).magnitude;rangeError=Mathf.Max(10f,actual*.02f);rangeReading=Mathf.Round((actual+Random.Range(-rangeError,rangeError))/10f)*10f;}
+   rangeRadar=hull.Definition.Bismarck&&BismarckRadarContact(selected);
+   rangeTarget=optical||rangeRadar?selected:null;
+   if(rangeTarget!=null){float actual=Vector3.ProjectOnPlane(selected.position-muzzle,Vector3.up).magnitude;rangeError=Mathf.Max(10f,actual*(rangeRadar?.012f:.02f));rangeReading=Mathf.Round((actual+Random.Range(-rangeError,rangeError))/10f)*10f;}
   }
-  string report=!available?"Дальномер недоступен: нужны рубка и рулевой":rangeTarget==null?"Дальномер: наведитесь на корабль":"Цель ≈ "+rangeReading.ToString("F0")+" ± "+rangeError.ToString("F0")+" м";
+  string report=!optical&&!rangeRadar?(hull.Definition.Bismarck?"Дальномер недоступен: пост пуст или повреждён":"Дальномер недоступен: нужны рубка и рулевой"):rangeTarget==null?"Дальномер: наведитесь на корабль":(rangeRadar?"Радар ≈ ":"Цель ≈ ")+rangeReading.ToString("F0")+" ± "+rangeError.ToString("F0")+" м";
   GUI.Box(new Rect(Screen.width*.5f-260,Screen.height-144,520,36),report+"  |  Прицел ≈ "+setting.ToString("F0")+" м");
  }
 }

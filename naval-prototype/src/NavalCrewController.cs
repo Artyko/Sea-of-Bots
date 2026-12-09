@@ -33,7 +33,7 @@ public partial class NavalCrewController
     public bool RecoveringOverboard {get;private set;}
     private int MainBatteryCrewSlot(int i)
     {
-        if(hull==null||!hull.Definition.SteamPowered||crew.Length<2)return -1;
+        if(hull==null||!hull.Definition.SteamPowered||crew.Length<2||workers[i]==null||workers[i].Rescuing)return -1;
         for(int slot=0;slot<mainBatteryCrew.Length;slot++)if(mainBatteryCrew[slot]==i)
         {if(slot>=mainBatteryCrew.Length-mainBatteryHandsReleased||!stations.MainBatterySlotFunctional(slot))return -1;return slot;}
         return -1;
@@ -50,7 +50,7 @@ public partial class NavalCrewController
         for(int slot=0;slot<mainBatteryCrew.Length;slot++)
         {
             int i=mainBatteryCrew[slot];
-            if(i<0||i>=crew.Length||crew[i]==null||!crew[i].IsAlive()||workers[i]==null)mainBatteryCrew[slot]=-1;
+            if(i<0||i>=crew.Length||crew[i]==null||!crew[i].IsAlive()||workers[i]==null||workers[i].Rescuing)mainBatteryCrew[slot]=-1;
         }
         // Do not conscript a replacement into an already disabled mounting.
         // The surviving crew and deck hands repair it first; after restoration
@@ -77,7 +77,7 @@ public partial class NavalCrewController
         }
     }
     public string Role(int i)
-    {if(roles[i]>=400&&roles[i]<404)return "Зенитчик "+(roles[i]-399)+(workers[i].Busy?": "+workers[i].Status:"");if(roles[i]>=300&&roles[i]<302)return "Машинист"+(workers[i].Busy?": "+workers[i].Status:"");if(roles[i]>=200&&roles[i]<204)return "Торпедист "+(roles[i]-199)+(workers[i].Busy?": "+workers[i].Status:"");int main=MainBatteryCrewSlot(i);return main>=0?(hull.Definition.CapitalShip?"Turret "+NavalCapitalLayout.Name(main)+": "+workers[i].CapitalAccessStatus:main==0?"Main battery: breech":"Main battery: trainer"):workers[i]!=null&&workers[i].Rescuing?workers[i].RescueStatus:boarders[i]!=null&&boarders[i].Busy?boarders[i].Status:defense!=null&&defense.Guard==i?"Defending deck":workers[i]!=null&&workers[i].DeliveringAmmo?(workers[i].CarriedAmmo>0?(hull.Definition.RifledWeapons?"Carrying shells":"Carrying cannonballs"):(hull.Definition.RifledWeapons?"Going to shell stock":"Going to cannonball stock")):workers[i]!=null&&workers[i].Busy?workers[i].Status:reliefHelmsman==i?"Helmsman: relief gunner":roles[i]==0?(workers[i].FinalAttackDuty?"Last attack: ramming":"Helmsman"):roles[i]>0&&roles[i]<=stations.GunCount?"Gunner "+roles[i]:workers[i]!=null&&workers[i].FinalAttackDuty?"Last attack: boarding":"Standby";}
+    {if(workers[i]!=null&&workers[i].Rescuing)return workers[i].RescueStatus;if(roles[i]==BismarckObserverRole)return "Дальномерщик"+(workers[i].Busy?": "+workers[i].Status:"");if(roles[i]>=400&&roles[i]<400+(hull.Definition.Bismarck?16:4))return "Зенитчик "+(roles[i]-399)+(workers[i].Busy?": "+workers[i].Status:"");if(roles[i]>=300&&roles[i]<300+(hull.Definition.Bismarck?3:2))return "Машинист"+(workers[i].Busy?": "+workers[i].Status:"");if(roles[i]>=200&&roles[i]<204)return "Торпедист "+(roles[i]-199)+(workers[i].Busy?": "+workers[i].Status:"");int main=MainBatteryCrewSlot(i);return main>=0?(hull.Definition.CapitalShip?"Turret "+NavalCapitalLayout.Name(hull.Definition,main)+": "+workers[i].CapitalAccessStatus:main==0?"Main battery: breech":"Main battery: trainer"):boarders[i]!=null&&boarders[i].Busy?boarders[i].Status:defense!=null&&defense.Guard==i?"Defending deck":workers[i]!=null&&workers[i].DeliveringAmmo?(workers[i].CarriedAmmo>0?(hull.Definition.RifledWeapons?"Carrying shells":"Carrying cannonballs"):(hull.Definition.RifledWeapons?"Going to shell stock":"Going to cannonball stock")):workers[i]!=null&&workers[i].Busy?workers[i].Status:reliefHelmsman==i?"Helmsman: relief gunner":roles[i]==0?(workers[i].FinalAttackDuty?"Last attack: ramming":"Helmsman"):roles[i]>0&&roles[i]<=stations.GunCount?"Gunner "+roles[i]:workers[i]!=null&&workers[i].FinalAttackDuty?"Last attack: boarding":"Standby";}
     public void Initialize(NavalHull ship,NavalStations controls,Character[] sailors,NavalRepairSailor[] repair)
     {
         hull=ship;hull.CrewController=this;stations=controls;crew=sailors;workers=repair;
@@ -142,7 +142,7 @@ public partial class NavalCrewController
         RecoveringOverboard|=hull.RescuePickupUntil>Time.time;
         // Overboard recovery must never override helm or propulsion orders.
         stations.RescueStop=false;
-        HasHelmsman=false;MannedGuns=0;Repairing=false;if(hull.Sunk){if(hull.Definition.CapitalShip){foreach(var worker in workers)if(worker!=null&&worker.CapitalReserved)worker.TickCapitalExit(stations,dt);stations.UpdateCapitalAccess(dt);}cannonBattle.Reset();stations.CrewRepairRetreat=false;return;}
+        HasHelmsman=false;MannedGuns=0;Repairing=false;stations.BismarckObserverReady=false;if(hull.Sunk){if(hull.Definition.CapitalShip){foreach(var worker in workers)if(worker!=null&&worker.CapitalReserved)worker.TickCapitalExit(stations,dt);stations.UpdateCapitalAccess(dt);}cannonBattle.Reset();stations.CrewRepairRetreat=false;return;}
         for(int i=0;i<crew.Length;i++)if(crew[i]!=null&&workers[i]!=null)
         {
             if(boarders[i]==null){boarders[i]=crew[i].gameObject.AddComponent<NavalBoarder>();boarders[i].Initialize(crew[i],workers[i],hull);}
@@ -179,7 +179,7 @@ public partial class NavalCrewController
         NavalRamDamage ownRam=hull.Root.GetComponent<NavalRamDamage>();
         bool boarding=lastAttack&&ownRam!=null&&ownRam.BoardingContactWith(targetShip);
         stations.LastAttackApproach=lastAttack&&!boarding;
-        for(int i=0;i<workers.Length;i++)if(workers[i]!=null)workers[i].SetFinalAttack(boarding);
+        for(int i=0;i<workers.Length;i++)if(workers[i]!=null&&!workers[i].Rescuing)workers[i].SetFinalAttack(boarding);
         if(lastAttack){cannonBattle.Reset();stations.CrewRepairRetreat=false;skeleton.Reset();reliefHelmsman=-1;defense.Stop();FinalAttackTick(dt,enemy,helmAllowed,boarding);return;}
         using(NavalPerformance.Measure(NavalPerfArea.CrewDispatch))
         {
@@ -245,11 +245,12 @@ public partial class NavalCrewController
             if(helm<0)for(int i=0;i<crew.Length;i++)if(Free(i)&&assigned[i]<0){helm=i;break;}
             if(helm>=0)assigned[helm]=0;
         }
+        AssignBismarckObserver(hull.CombatCritical||fireUrgent||urgentPump);
         AssignPlantHands(hull.CombatCritical||hull.Fire!=null&&hull.Fire.CriticalFire,fireUrgent||urgentPump);
         AssignTorpedoHands(hull.CombatCritical||hull.UrgentTrim||hull.Fire!=null&&hull.Fire.CriticalFire,enemy);
         AssignAirDefense(hull.CombatCritical||fireUrgent||urgentPump);
         for(int i=0;i<workers.Length;i++)if(workers[i]!=null)workers[i].StationDutyProtected=
-            assigned[i]>=200&&assigned[i]<204||assigned[i]>=400&&assigned[i]<404;
+            assigned[i]>=200&&assigned[i]<204||assigned[i]>=400&&assigned[i]<400+(hull.Definition.Bismarck?16:4);
         int firingSide=combatThreat?observedFiringSide:(enemy!=null?stations.FiringSideAtShip(enemy):0);
         int side=enemy!=null?(firingSide!=0?firingSide:stations.CombatSideToward(enemy.position)):-1;
         uint bearingKnown=0,bearingMask=0;
@@ -309,7 +310,7 @@ public partial class NavalCrewController
         foreach(int station in assigned)if(station>0&&station<=stations.GunCount)assignedGuns++;
         // Extra gunners can help normally; the final gunner only leaves in a critical emergency.
         for(int i=crew.Length-1;i>=0&&spare<needed;i--)
-            if(Free(i)&&assigned[i]>0&&NavalCombatEmergency.ReleaseGunner(assignedGuns,hull.CombatCritical||urgentPump||fireUrgent))
+            if(Free(i)&&assigned[i]>0&&assigned[i]<=stations.GunCount&&NavalCombatEmergency.ReleaseGunner(assignedGuns,hull.CombatCritical||urgentPump||fireUrgent))
             {
                 if(assignedGuns==1)emergencyGunner=i;
                 assigned[i]=-1;spare++;assignedGuns--;
@@ -318,7 +319,8 @@ public partial class NavalCrewController
         }
         for(int i=0;i<crew.Length;i++)if(workers[i]!=null)
         {
-            if(TickPlantHand(i,dt)||TickTorpedoHand(i,dt,enemy,enemyVelocity)||TickAirDefenseHand(i,dt))continue;
+            if(workers[i].Rescuing){roles[i]=assigned[i]=-1;continue;}
+            if(TickBismarckObserver(i,dt)||TickPlantHand(i,dt)||TickTorpedoHand(i,dt,enemy,enemyVelocity)||TickAirDefenseHand(i,dt))continue;
             int mainSlot=MainBatteryCrewSlot(i);
             if(mainSlot>=0)
             {
@@ -365,7 +367,7 @@ public partial class NavalCrewController
                 if(mainFacing.sqrMagnitude>.01f)crew[i].transform.rotation=Quaternion.LookRotation(mainFacing);
                 stations.SetHeavyCrewReady(mainSlot);mainCrewReady++;if(hull.Definition.CapitalShip)MannedGuns++;continue;
             }
-            if(assigned[i]>=200&&assigned[i]<204||assigned[i]>=300&&assigned[i]<302||assigned[i]>=400&&assigned[i]<404)continue;
+            if(assigned[i]==BismarckObserverRole||assigned[i]>=200&&assigned[i]<204||assigned[i]>=300&&assigned[i]<300+(hull.Definition.Bismarck?3:2)||assigned[i]>=400&&assigned[i]<400+(hull.Definition.Bismarck?16:4))continue;
             if(!Free(i))continue;
             roles[i]=assigned[i];
             Vector3 post=roles[i]>=0?stations.Post(roles[i]):workers[i].SafeStandby(NavalShipDefinition.StandbyPost(hull.Definition,i),i);

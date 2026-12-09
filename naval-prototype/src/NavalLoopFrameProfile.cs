@@ -76,6 +76,8 @@ public sealed class NavalLoopFrameProfile : IDisposable
             if(i>0)text.Append(" | ");
             text.Append(i==2?"AnimationSpan":Names[i]).Append('=');
             text.Append(calls[i]>0?(elapsed[i]*scale).ToString("F2"):"n/a");
+            if(i==0&&calls[i]>0)
+                text.Append(" | physics_ms_per_step=").Append((elapsed[i]*(1000d/Stopwatch.Frequency)/calls[i]).ToString("F2"));
             elapsed[i]=0;
             calls[i]=0;
         }

@@ -14,6 +14,7 @@ public class NavalFloodGrid
     private float summaryTotal,summaryPort,summaryStarboard,summaryLong;
     public readonly float[] RightSill,ForwardSill;
     private readonly float[] delta,centerX,centerZ,worldColumn;
+    private readonly float[] floorHeights;
     public NavalFloodGrid(int columns, int rows, float width, float length, float scale, float maximumDepth = float.MaxValue,bool tapered=false,bool ironclad=false,NavalShipDefinition outline=null)
     {
         Columns=columns; Rows=rows; Width=width; Length=length; Scale=scale;
@@ -21,6 +22,7 @@ public class NavalFloodGrid
         CellArea=CellWidth*CellLength*scale*scale;
         MaxCellVolume=maximumDepth*CellArea*scale;
         water=new float[columns*rows];Water=new NavalFloodCells(water); delta=new float[water.Length];
+        floorHeights=new float[water.Length];
         centerX=new float[water.Length];centerZ=new float[water.Length];worldColumn=new float[columns];
         for(int i=0;i<water.Length;i++){centerX[i]=((i%columns)+.5f)*CellWidth-width*.5f;centerZ[i]=((i/columns)+.5f)*CellLength-length*.5f;}
         if(tapered||outline!=null){activeCells=new bool[water.Length];for(int i=0;i<water.Length;i++)activeCells[i]=Math.Abs(centerX[i])<(outline!=null?outline.HullHalfWidth(centerZ[i]):NavalHullOutline.HalfWidth(centerZ[i],true,ironclad));}
@@ -51,6 +53,12 @@ public class NavalFloodGrid
     }
     public float X(int i) { return centerX[i]; }
     public float Z(int i) { return centerZ[i]; }
+    internal void UpdateFloorHeights(float slopeX,float slopeZ,float floorTerm,float translationY)
+    {FillFloorHeights(floorHeights,slopeX,slopeZ,floorTerm,translationY);}
+
+    internal void Spread(float dt,float upCosine)
+    {Spread(dt,floorHeights,upCosine);}
+
     public void FillFloorHeights(float[] output,float slopeX,float slopeZ,float floorTerm,float translationY)
     {
         if(output==null||output.Length<water.Length)throw new ArgumentException("Floor buffer is too small");

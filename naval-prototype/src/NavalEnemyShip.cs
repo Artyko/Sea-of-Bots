@@ -192,7 +192,7 @@ public class NavalEnemyShip : MonoBehaviour
         float depth=Hull.Volume/(BoatDimensions.HoldArea*Hull.AreaScale*Mathf.Max(.01f,Hull.Flood.AttachedFraction));
         float floodMotion=Hull.Definition.SteamPowered?NavalFloodDragMath.SpeedRetention(Hull.Stability.DryDisplacement,Hull.Volume,Hull.Flood.AttachedFraction):1f/(1f+depth);
         rudder=stations.IsFunctional(0)?NavalRigMath.StepRudder(rudder,turn,dt):0f;
-        heading+=NavalRigMath.RudderRate(speed,rudder,Hull.Definition.SteeringRateScale)*stations.SteeringFactor*dt/(1f+depth);
+        heading+=NavalRigMath.RudderRate(speed,stations.AppliedRudder(rudder),Hull.Definition.SteeringRateScale)*stations.SteeringFactor*dt/(1f+depth);
         Quaternion flat=Quaternion.Euler(0f,heading,0f);Vector3 forward=flat*Vector3.forward,right=flat*Vector3.right;
         Vector3 p=Boat.position;
         float bow=ocean.Height(p.x+forward.x*9f,p.z+forward.z*9f),stern=ocean.Height(p.x-forward.x*9f,p.z-forward.z*9f);
@@ -238,7 +238,7 @@ public class NavalEnemyShip : MonoBehaviour
     }
     private void OnGUI()
     {
-        if(Boat==null||Hull.SimulationRetired)return;
+        if(Event.current.type!=EventType.Repaint||Boat==null||Hull.SimulationRetired)return;
         Camera camera=NavalTestWorld.Active!=null?NavalTestWorld.Active.ViewCamera:null;
         if(camera!=null&&(camera.transform.position-Boat.position).sqrMagnitude<40000f)for(int i=0;i<crew.Length;i++)if(Alive(i))
         {

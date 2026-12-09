@@ -27,7 +27,7 @@ public partial class NavalTestWorld
     {
         if(Input.GetKeyDown(KeyCode.F3))NavalPerformance.Toggle();
         if(Input.GetKeyDown(KeyCode.H))showHelp=!showHelp;
-        if(!ConvoyMission&&Input.GetKeyDown(KeyCode.F4))
+        if(!ConvoyMission&&!NavalSessionSettings.BismarckTrial&&Input.GetKeyDown(KeyCode.F4))
         {
             if(ShipMenuOpen)CloseShipMenu();
             else {oldCursorLock=Cursor.lockState;oldCursorVisible=Cursor.visible;ShipMenuOpen=true;}
@@ -35,7 +35,7 @@ public partial class NavalTestWorld
         if(ShipMenuOpen){Cursor.lockState=CursorLockMode.None;Cursor.visible=true;}
     }
     private string ShipName(NavalShipDefinition definition)
-    {return definition==NavalShipDefinition.Sloop?"Шлюп":definition==NavalShipDefinition.Brigantine?"Бригантина":definition==NavalShipDefinition.Galleon?"Галеон":definition==NavalShipDefinition.Dreadnought?"Дредноут":definition==NavalShipDefinition.Ironclad?"Броненосец":definition.Destroyer?"Эсминец":definition.Name;}
+    {return definition.Bismarck?"Бисмарк":definition==NavalShipDefinition.Sloop?"Шлюп":definition==NavalShipDefinition.Brigantine?"Бригантина":definition==NavalShipDefinition.Galleon?"Галеон":definition==NavalShipDefinition.Dreadnought?"Дредноут":definition==NavalShipDefinition.Ironclad?"Броненосец":definition.Destroyer?"Эсминец":definition.Name;}
     private void SelectProfile(bool own,NavalShipDefinition definition)
     {
         if(own)

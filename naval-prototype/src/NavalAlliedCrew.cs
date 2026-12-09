@@ -21,6 +21,11 @@ public class NavalAlliedCrew : MonoBehaviour
         if(hull.Definition.SteamPowered)
         {
             if(i>=hull.Definition.CrewCount-hull.Definition.HeavyCrewCount)return stations.MainBatteryCrewPost(i-(hull.Definition.CrewCount-hull.Definition.HeavyCrewCount));
+            if(hull.Definition.Bismarck)
+            {
+                if(i==1)return stations.BismarckObserverPost;
+                if(i>=2&&i<10)return NavalBismarckLayout.AirWatch(i-2,hull.Definition);
+            }
             return i==0?stations.Post(0):NavalShipDefinition.StandbyPost(hull.Definition,i);
         }
         return i<=hull.Definition.GunCount?stations.Post(i):NavalShipDefinition.StandbyPost(hull.Definition,i);
@@ -59,6 +64,7 @@ public class NavalAlliedCrew : MonoBehaviour
     }
     private void OnGUI()
     {
+        if(Event.current.type!=EventType.Repaint)return;
         Camera camera=NavalTestWorld.Active!=null?NavalTestWorld.Active.ViewCamera:null;if(camera==null)return;
         for(int i=0;i<crew.Length;i++)if(crew[i]!=null&&crew[i].IsAlive())
         {
