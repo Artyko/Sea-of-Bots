@@ -253,7 +253,7 @@ public partial class NavalTestWorld : MonoBehaviour
         else if(BismarckTrial){SpawnBismarckOpposition();StartAirRaid();}
         else ToggleEnemy();
         rough=era==NavalEra.Sail;
-        Debug.Log("[NavalPrototype] v513 "+era+" ships and waves started on native editor map.");
+        Debug.Log("[NavalPrototype] v515 "+era+" ships and waves started on native editor map.");
     }
 
     private Material MakeMaterial(Color color)
@@ -324,7 +324,7 @@ public partial class NavalTestWorld : MonoBehaviour
         if(boat==null||!SimulationActive)return;
         if(ConvoyMission){if(!photo)UpdateConvoyInput();TickConvoy();}
         else if(BismarckTrial){if(!photo&&Input.GetKeyDown(KeyCode.F5))RestartRequested=true;UpdateBismarckOpponent();}
-        if(Time.unscaledDeltaTime>.15f&&Time.unscaledTime>=slowFrameLogAt){slowFrameLogAt=Time.unscaledTime+2f;Debug.Log("[NavalPrototype] Long frame v513: milliseconds="+(Time.unscaledDeltaTime*1000f).ToString("F1"));}
+        if(Time.unscaledDeltaTime>.15f&&Time.unscaledTime>=slowFrameLogAt){slowFrameLogAt=Time.unscaledTime+2f;Debug.Log("[NavalPrototype] Long frame v515: milliseconds="+(Time.unscaledDeltaTime*1000f).ToString("F1"));}
         float dt = Mathf.Min(Time.deltaTime, 0.05f);
         float motionDt=NavalMotionClock.Elapsed(Time.deltaTime);
         frameMilliseconds=Mathf.Lerp(frameMilliseconds,Time.unscaledDeltaTime*1000f,0.05f);
@@ -464,13 +464,29 @@ public partial class NavalTestWorld : MonoBehaviour
     }
     private float QueryWaterLevel(Vector3 point)
     {
+        NavalHull containingHull;
+        return WaterLevelAt(point,null,false,out containingHull);
+    }
+
+    internal float ProjectileWaterLevelAt(Vector3 point,NavalHull preferred,out NavalHull containingHull)
+    {return WaterLevelAt(point,preferred,true,out containingHull);}
+
+    private float WaterLevelAt(Vector3 point,NavalHull preferred,bool projectile,out NavalHull containingHull)
+    {
         float internalLevel;
-        if(TryInternalWater(hull,point,out internalLevel))return internalLevel;
+        if(preferred!=null&&TryInternalWater(preferred,point,out internalLevel,projectile))
+        {containingHull=preferred;return internalLevel;}
+        if(hull!=preferred&&TryInternalWater(hull,point,out internalLevel,projectile))
+        {containingHull=hull;return internalLevel;}
         if(FleetBattle)
         {
-            foreach(var ship in convoyFleet)if(ship!=null&&TryInternalWater(ship.Hull,point,out internalLevel))return internalLevel;
+            foreach(var ship in convoyFleet)
+                if(ship!=null&&ship.Hull!=preferred&&ship.Hull!=hull&&TryInternalWater(ship.Hull,point,out internalLevel,projectile))
+                {containingHull=ship.Hull;return internalLevel;}
         }
-        else if(enemy!=null&&TryInternalWater(enemy.Hull,point,out internalLevel))return internalLevel;
+        else if(enemy!=null&&enemy.Hull!=preferred&&TryInternalWater(enemy.Hull,point,out internalLevel,projectile))
+        {containingHull=enemy.Hull;return internalLevel;}
+        containingHull=null;
         return ocean.Height(point.x,point.z);
     }
     public float VisualWaterLevelAt(Vector3 point)

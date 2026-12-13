@@ -8,6 +8,8 @@ public class NavalStructure : MonoBehaviour
     private NavalHull hull;
     private sealed class MovingPose {public Transform Parent;public Vector3 Position,Scale;public Quaternion Rotation;public bool Trigger,NonPhysical;}
     private readonly Dictionary<NavalHullVoxel,MovingPose> movingPoses=new Dictionary<NavalHullVoxel,MovingPose>();
+    private readonly Dictionary<NavalHullVoxel,List<NavalHullVoxel>> mountedEquipment=
+        new Dictionary<NavalHullVoxel,List<NavalHullVoxel>>();
 
     private readonly List<NavalHullVoxel> cells=new List<NavalHullVoxel>();
     private readonly List<Transform> parents=new List<Transform>();
@@ -26,7 +28,20 @@ public class NavalStructure : MonoBehaviour
     public void Initialize(NavalHull owner)
     {
         hull=owner;
-        foreach(var cell in hull.Voxels)if(!cell.ManagedRig&&cell.MovableEquipment)movingPoses[cell]=new MovingPose{Parent=cell.transform.parent,Position=cell.transform.localPosition,Scale=cell.transform.localScale,Rotation=cell.transform.localRotation,Trigger=cell.PhysicsCollider.isTrigger,NonPhysical=cell.NonPhysicalDecoration};
+        foreach(var cell in hull.Voxels)if(!cell.ManagedRig&&cell.MovableEquipment)
+        {
+            movingPoses[cell]=new MovingPose{Parent=cell.transform.parent,Position=cell.transform.localPosition,
+                Scale=cell.transform.localScale,Rotation=cell.transform.localRotation,Trigger=cell.PhysicsCollider.isTrigger,
+                NonPhysical=cell.NonPhysicalDecoration};
+            if(cell.EquipmentAnchor==null)continue;
+            List<NavalHullVoxel> group;
+            if(!mountedEquipment.TryGetValue(cell.EquipmentAnchor,out group))
+            {
+                group=new List<NavalHullVoxel>();
+                mountedEquipment.Add(cell.EquipmentAnchor,group);
+            }
+            group.Add(cell);
+        }
         foreach(NavalHullVoxel cell in hull.Voxels)if(!cell.ManagedRig&&!cell.MovableEquipment)
         {
             cell.StructureOwner=this;cellIndices.Add(cell,cells.Count);
@@ -112,6 +127,16 @@ public class NavalStructure : MonoBehaviour
             if(initialCleanup){Debug.Log("[NavalPrototype] Removed unsupported spawn detail: ship="+hull.Definition.Name+" cells="+components[i].Count+" at="+cells[components[i][0]].LocalCenter);foreach(int index in components[i])cells[index].SetMissing(true);}
             else{Debug.Log("[NavalPrototype] Unsupported structure falling: ship="+hull.Definition.Name+" cells="+components[i].Count+" at="+cells[components[i][0]].LocalCenter);hullDetached|=NavalStructuralSupport.HasFoundation(components[i],foundation);Drop(components[i],shipVelocity);}
         }
+        foreach(var mount in mountedEquipment)
+        {
+            if(!mount.Key.Missing)continue;
+            foreach(var cell in mount.Value)
+            {
+                if(cell.Missing||cell.Detached)continue;
+                DropEquipment(mount.Value,shipVelocity);
+                break;
+            }
+        }
         if(initialCleanup){var guns=NavalStations.ForShip(hull.Root);if(guns!=null)Debug.Log("[NavalPrototype] Initial structure gun audit: ship="+hull.Root.name+" functional="+guns.WorkingGuns+"/"+guns.GunCount);}
         if(hullDetached)hull.RefreshFloodSections();
         initialCleanup=false;
@@ -139,9 +164,15 @@ public class NavalStructure : MonoBehaviour
         {
             NavalHullVoxel cell=cells[index];
             if(cell.BulkheadFurnishing)continue;
-            cell.Detached=true;
-            cell.Batched=false;cell.GetComponent<Renderer>().enabled=!cell.Missing;
-            cell.transform.SetParent(group.transform,true);cell.NotifyVisualChanged();cell.SetNonPhysicalDecoration(false);cell.PhysicsCollider.isTrigger=false;
+            AttachDebris(cell,group.transform);
+            List<NavalHullVoxel> mounted;
+            if(!mountedEquipment.TryGetValue(cell,out mounted))continue;
+            foreach(var part in mounted)
+            {
+                if(part.Missing||part.Detached)continue;
+                AttachDebris(part,group.transform);
+                debrisCells++;
+            }
         }
         Rigidbody body=group.AddComponent<Rigidbody>();
         body.mass=Mathf.Clamp(debrisCells*0.4f,0.5f,500f);
@@ -156,13 +187,23 @@ public class NavalStructure : MonoBehaviour
         int count=0;
         foreach(var cell in equipment){
             if(cell==null||cell.Missing||cell.Detached)continue;
-            cell.Detached=true;cell.Batched=false;cell.GetComponent<Renderer>().enabled=true;
-            cell.transform.SetParent(group.transform,true);cell.NotifyVisualChanged();cell.SetNonPhysicalDecoration(false);cell.PhysicsCollider.isTrigger=false;count++;
+            AttachDebris(cell,group.transform);
+            count++;
         }
         if(count==0){Destroy(group);return;}
         Rigidbody body=group.AddComponent<Rigidbody>();body.mass=Mathf.Clamp(count*.4f,.5f,500f);body.linearVelocity=velocity;
         body.interpolation=RigidbodyInterpolation.Interpolate;body.collisionDetectionMode=CollisionDetectionMode.ContinuousSpeculative;
         debris.Add(group);hull.Revision++;
+    }
+    private static void AttachDebris(NavalHullVoxel cell,Transform group)
+    {
+        cell.Detached=true;
+        cell.Batched=false;
+        cell.GetComponent<Renderer>().enabled=!cell.Missing;
+        cell.transform.SetParent(group,true);
+        cell.NotifyVisualChanged();
+        cell.SetNonPhysicalDecoration(false);
+        cell.PhysicsCollider.isTrigger=false;
     }
     public void Restore()
     {

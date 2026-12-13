@@ -15,10 +15,17 @@ class FurnishingClearanceChecks {
  static void CheckBismarck(){
  var ship=NavalShipDefinition.Battleship;
  var boxes=NavalFurnishingLayout.Build(ship);
- int workshop=0,provisions=0;
+ int workshop=0,provisions=0,feet=0;
  foreach(var box in boxes){
-  if(box.Item=="Workshop shelf")workshop++;
-  if(box.Item=="Provision shelf")provisions++;
+  if(box.Item=="Workshop shelf"||box.Item=="Provision shelf"){
+   if(box.Item=="Workshop shelf")workshop++;else provisions++;
+   Check(box.Palette==0,"Shelf boards use the contrasting wood finish");
+  }
+  if(box.Item=="Shelf foot"){
+   feet++;
+   float floor=box.Y<ship.MaintenanceFloor(1)?ship.HoldFloor:ship.MaintenanceFloor(1);
+   Check(Math.Abs(box.Y-box.Height*.5f-floor)<.001f,"Shelf frames stand on the deck");
+  }
   float inner=Math.Abs(box.X)-box.Width*.5f,outer=Math.Abs(box.X)+box.Width*.5f;
   Check(outer<=ship.HullHalfWidth(box.Z)+.01f,"Bismarck furnishing stays inside the hull: "+box.Item);
   if(box.Y<ship.MaintenanceFloor(1)){
@@ -34,7 +41,8 @@ class FurnishingClearanceChecks {
   }
   else Check(inner>1.8f+.8f/ship.Scale,"Middle-deck fittings clear the main aisle and stairs: "+box.Item);
  }
- Check(workshop>=12&&provisions>=12&&boxes.Count<420,"Both holds have multiple shelves within the decoration budget");
+ Check(workshop>=12&&provisions>=12&&feet*3==(workshop+provisions)*2&&boxes.Count<420,
+     "Every shelf unit has two deck-mounted feet within the decoration budget");
  Console.WriteLine("PASS: Bismarck workshop and provision shelves clear the aisles and wing gates ("+boxes.Count+" parts).");
  }
 

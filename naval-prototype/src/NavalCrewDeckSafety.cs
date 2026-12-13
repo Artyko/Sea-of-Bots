@@ -31,7 +31,13 @@ public static class NavalCrewDeckSafety
 public static class NavalDeckGapMath
 {
     public static bool IsDeckLayer(float y,float height,NavalShipDefinition ship)
-    {float top=y+height*.5f,tolerance=.12f/ship.Scale;return ship.Destroyer&&Math.Abs(top-NavalDestroyerLayout.Foredeck(ship))<tolerance||ship.SteamPowered&&Math.Abs(top-ship.HelmDeck)<tolerance||Math.Abs(top-ship.HoldFloor)<tolerance||Math.Abs(top-ship.WeatherDeck)<tolerance||ship.DeckCount>2&&Math.Abs(top-.825f)<tolerance;}
+    {
+        float top=y+height*.5f,tolerance=.12f/ship.Scale;
+        return ship.Bismarck&&Math.Abs(top-NavalBismarckDirectorDeck.Floor(ship))<tolerance||
+            ship.Destroyer&&Math.Abs(top-NavalDestroyerLayout.Foredeck(ship))<tolerance||
+            ship.SteamPowered&&Math.Abs(top-ship.HelmDeck)<tolerance||Math.Abs(top-ship.HoldFloor)<tolerance||
+            Math.Abs(top-ship.WeatherDeck)<tolerance||ship.DeckCount>2&&Math.Abs(top-.825f)<tolerance;
+    }
     public static bool Overlaps(float px,float py,float pz,float radiusWorld,float scale,
         float cx,float cy,float cz,float sx,float sy,float sz)
     {

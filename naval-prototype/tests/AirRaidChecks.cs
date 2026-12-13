@@ -11,6 +11,10 @@ class AirRaidChecks
             NavalAirRaidMath.BombWaterDrag(500,.25f)<=NavalAirRaidMath.BombWaterDrag(50,.25f)||
             NavalAirRaidMath.BombWaterDrag(500,.25f)>=1f)
             throw new Exception("Bombs retain underwater motion and progressively lose penetration, with greater carry for heavier bombs");
+        if(Math.Abs(NavalAirRaidMath.BombWaterTravel(50,4.8f,true)-9.8f)>.001f||
+            NavalAirRaidMath.BombWaterTravel(50,4.8f,false)!=lightTravel||
+            NavalAirRaidMath.BombWaterPenetration(50,4.8f)>=NavalAirRaidMath.BombWaterPenetration(50,0f))
+            throw new Exception("Flooded holds grant local travel without extending open sea reach or restoring penetration");
         if(NavalAirRaidMath.SupportDelay(0)!=60f||NavalAirRaidMath.SupportDelay(1)!=240f||NavalAirRaidMath.SupportDelay(.5f)!=150f)throw new Exception("Hidden random support interval");
         for(int wave=1;wave<=3;wave++)if((NavalAirRaidMath.Approach(wave,true)-NavalAirRaidMath.Approach(1,true)).sqrMagnitude>.0001f)throw new Exception("Support bearing must remain fixed");
         if(NavalAirRaidMath.SupportDelay(1)>NavalAirRaidMath.SupportDeadline||NavalAirRaidMath.SupportDeadline!=600f)throw new Exception("Ten-minute deadline");

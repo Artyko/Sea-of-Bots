@@ -18,6 +18,7 @@ public class NavalHullVoxel : MonoBehaviour
     public NavalRepairableMechanism RepairMechanism;
     public bool ManagedRig;
     public bool MovableEquipment;
+    internal NavalHullVoxel EquipmentAnchor;
     public bool RigFabric;
     public bool Flammable;
     public bool Armored;

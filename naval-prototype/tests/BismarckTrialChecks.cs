@@ -330,6 +330,14 @@ public static class BismarckTrialChecks
             down.Count>=NavalBismarckDirectorDeck.Steps&&down[down.Count-1].Y==ship.WeatherDeck,"Raised observer cabin has a route in both directions");
         Check(NavalBismarckDirectorDeck.DoorHalf*2f*ship.Scale>1.8f&&NavalBismarckDirectorDeck.RoofHeight-.44f>2.65f,
             "Cabin doorway clears a full-size sailor");
+        float cabinWidth=2f*NavalBismarckDirectorDeck.HalfWidth,cabinDepth=2f*NavalBismarckDirectorDeck.HalfDepth;
+        Check(cabinWidth/NavalBismarckDirectorDeck.FloorPlateCount(cabinWidth)<=NavalHull.Cell&&
+            cabinDepth/NavalBismarckDirectorDeck.FloorPlateCount(cabinDepth)<=NavalHull.Cell&&
+            NavalBismarckDirectorDeck.FloorPlateCount(NavalBismarckDirectorDeck.LandingDepth)>=2,
+            "Rangefinder cabin and its landing have independently destructible floor plates");
+        float cabinFloor=NavalBismarckDirectorDeck.Floor(ship),floorThickness=NavalBismarckDirectorDeck.FloorThickness;
+        Check(NavalDeckGapMath.IsDeckLayer(cabinFloor-floorThickness*.5f,floorThickness,ship),
+            "Crew navigation recognizes holes in the raised rangefinder cabin floor");
         Check(NavalBismarckDirectorDeck.RoofWidth>NavalHull.Cell*2f&&NavalBismarckDirectorDeck.RoofDepth>NavalHull.Cell*2f&&
             Math.Abs((NavalBismarckDirectorDeck.RoofTop(ship)-NavalBismarckDirectorDeck.Floor(ship))*ship.Scale-
             NavalBismarckDirectorDeck.RoofHeight-NavalBismarckDirectorDeck.RoofThickness*ship.Scale*.5f)<.001f,

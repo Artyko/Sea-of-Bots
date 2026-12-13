@@ -35,7 +35,7 @@ public sealed class NavalBattleTelemetry : MonoBehaviour
                 if(member.Sunk)descendingHulls++;
                 else activeHulls++;
             }
-    Debug.Log("[NavalPrototype] Performance v513: era="+NavalSessionSettings.Era+" mission="+(world.BismarckTrial?"bismarck4":world.AirRaidMission?"airraid":world.ConvoyMission?"convoy7":"duel")+" ships="+(own!=null?own.Definition.Name:"none")+"/"+(other!=null?other.Hull.Definition.Name:"none")+
+    Debug.Log("[NavalPrototype] Performance v515: era="+NavalSessionSettings.Era+" mission="+(world.BismarckTrial?"bismarck4":world.AirRaidMission?"airraid":world.ConvoyMission?"convoy7":"duel")+" ships="+(own!=null?own.Definition.Name:"none")+"/"+(other!=null?other.Hull.Definition.Name:"none")+
      (world.FleetBattle?" active_hulls="+activeHulls+" sinking_hulls="+descendingHulls:"")+
      " fps="+(frames/elapsed).ToString("F1")+
      (battleFrames>0?" battle_avg_fps="+(battleFrames/battleSeconds).ToString("F1")+" battle_sample_s="+battleSeconds.ToString("F1"):"")+

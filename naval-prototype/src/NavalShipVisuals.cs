@@ -329,14 +329,40 @@ public partial class NavalShipVisuals : MonoBehaviour,INavalPropulsion
         cell.Metallic=true;cell.InternalBarrier=true;
     }
 
+    private void DirectorFloor(Vector3 surface,float width,float depth,Material iron,Material dark)
+    {
+        int across=NavalBismarckDirectorDeck.FloorPlateCount(width);
+        int along=NavalBismarckDirectorDeck.FloorPlateCount(depth);
+        float dx=width/across,dz=depth/along,thickness=NavalBismarckDirectorDeck.FloorThickness;
+        for(int x=0;x<across;x++)
+        for(int z=0;z<along;z++)
+        {
+            Vector3 center=surface+new Vector3((x+.5f)*dx-width*.5f,-thickness*.5f,(z+.5f)*dz-depth*.5f);
+            var plate=hull.AddVoxel(hull.Root,(x+z)%4==0?iron:dark,center,new Vector3(dx,thickness,dz),false,true);
+            plate.Metallic=true;plate.InternalBarrier=true;plate.Armored=true;
+        }
+    }
+
+    private void DirectorWall(Vector3 center,Vector3 size,Material material)
+    {
+        int first=hull.Voxels.Count;
+        hull.AddDecorationBox(hull.Root,material,center,size,true);
+        for(int i=first;i<hull.Voxels.Count;i++)
+        {
+            var plate=hull.Voxels[i];
+            plate.Metallic=true;plate.InternalBarrier=true;
+        }
+    }
+
     private void BuildBismarckDirectorCabin(Material iron,Material dark,Material trim)
     {
         var ship=hull.Definition;
         float q=ship.Scale,z=NavalBismarckDirectorDeck.Z,w=NavalBismarckDirectorDeck.HalfWidth,d=NavalBismarckDirectorDeck.HalfDepth;
         float floor=NavalBismarckDirectorDeck.Floor(ship),deck=ship.WeatherDeck,roof=floor+NavalBismarckDirectorDeck.RoofHeight/q;
         float door=NavalBismarckDirectorDeck.DoorHalf,t=.16f/q,sill=1.02f/q,band=.46f/q;
-        SuperstructurePart(new Vector3(0,floor-.04f,z),new Vector3(2*w,.08f,2*d),dark);
-        SuperstructurePart(new Vector3(0,floor-.04f,z-d-.17f),new Vector3(door*2+.10f,.08f,.34f),iron);
+        DirectorFloor(new Vector3(0,floor,z),2f*w,2f*d,iron,dark);
+        float landing=NavalBismarckDirectorDeck.LandingDepth;
+        DirectorFloor(new Vector3(0,floor,z-d-landing*.5f),2f*door+.10f,landing,iron,dark);
         float roofUnderside=roof-NavalBismarckDirectorDeck.RoofThickness*.5f;
         int roofStart=hull.Voxels.Count;
         hull.AddDecorationBox(hull.Root,iron,new Vector3(0,roof,z),
@@ -348,26 +374,27 @@ public partial class NavalShipVisuals : MonoBehaviour,INavalPropulsion
             plate.Armored=true;
             plate.InternalBarrier=true;
         }
-        SuperstructurePart(new Vector3(0,roofUnderside-.027f,z-.012f),new Vector3(2*w+t,.065f,.09f),iron);
+        DirectorWall(new Vector3(0,roofUnderside-.027f,z-.012f),new Vector3(2*w+t,.065f,.09f),iron);
         foreach(int side in new[]{-1,1})
         {
-            SuperstructurePart(new Vector3(side*w,floor+sill*.5f,z),new Vector3(t,sill,2*d),iron);
-            SuperstructurePart(new Vector3(side*w,roofUnderside-band*.5f,z),new Vector3(t,band,2*d),iron);
+            DirectorWall(new Vector3(side*w,floor+sill*.5f,z),new Vector3(t,sill,2*d),iron);
+            DirectorWall(new Vector3(side*w,roofUnderside-band*.5f,z),new Vector3(t,band,2*d),dark);
             foreach(float depth in new[]{-d,0,d})
                 SuperstructurePart(new Vector3(side*w,(roof+floor)*.5f,z+depth-.012f),new Vector3(t,roof-floor,.082f),trim);
             float wing=w-door;
-            SuperstructurePart(new Vector3(side*(w+door)*.5f,(roof+floor)*.5f-.025f,z-d),new Vector3(wing,roof-floor-.05f,t),iron);
-            SuperstructurePart(new Vector3(side*.30f,floor+sill*.5f,z+d),new Vector3(.60f,sill,t),iron);
+            DirectorWall(new Vector3(side*(w+door)*.5f,(roof+floor)*.5f-.025f,z-d),new Vector3(wing,roof-floor-.05f,t),iron);
+            DirectorWall(new Vector3(side*.30f,floor+sill*.5f,z+d),new Vector3(.60f,sill,t),iron);
             SuperstructurePart(new Vector3(side*.68f,(roof+floor)*.5f,z+d),new Vector3(.14f,roof-floor,t),trim);
             foreach(int end in new[]{-1,1})
             {
                 float pillarZ=z+end*(d-.12f);
                 SuperstructurePart(new Vector3(side*.57f,(deck+floor-.08f)*.5f,pillarZ),new Vector3(.14f,floor-deck-.08f,.20f),iron);
                 VisualBox(new Vector3(side*.57f,deck+.05f,pillarZ),new Vector3(.26f,.10f,.29f),trim);
+                SuperstructurePart(new Vector3(side*.57f,floor-.115f,pillarZ),new Vector3(.25f,.07f,.29f),dark);
             }
         }
-        SuperstructurePart(new Vector3(0,roofUnderside-band*.5f,z+d),new Vector3(2*w,band,t),iron);
-        SuperstructurePart(new Vector3(0,roofUnderside-band*.5f,z-d),new Vector3(2*door,band,t),iron);
+        DirectorWall(new Vector3(0,roofUnderside-band*.5f,z+d),new Vector3(2*w,band,t),dark);
+        DirectorWall(new Vector3(0,roofUnderside-band*.5f,z-d),new Vector3(2*door,band,t),iron);
         VisualBox(new Vector3(0,floor+1.13f/q,z+d-.045f),new Vector3(2*w-.16f,.08f,.08f),trim);
         for(int i=0;i<NavalBismarckDirectorDeck.Steps;i++)
         {

@@ -15,6 +15,7 @@ public partial class NavalWorldMap : MonoBehaviour
     private Vector3 origin;
     private Mesh mesh;
     private Material material;
+    private Material[] shoreDisplayPaints;
     private Vector3[] vertices;
     private Camera camera;
     private float previousFar;
@@ -61,6 +62,7 @@ public partial class NavalWorldMap : MonoBehaviour
         foreach(ObjectPlacedInLevel obj in placed)
             if(NavalEraMarker.IsWater(obj.name))foreach(Renderer r in obj.GetComponentsInChildren<Renderer>())if(r.enabled){preview.Add(r);r.enabled=false;}
         gameObject.AddComponent<NavalMapRenderBatch>().Build(placed);
+        BuildRangeDisplay(placed);
         for(int i=0;i<100;i++)border.Add(new Vector3(-150f+i*3f,0f,-150f));
         for(int i=0;i<100;i++)border.Add(new Vector3(150f,0f,-150f+i*3f));
         for(int i=0;i<100;i++)border.Add(new Vector3(150f-i*3f,0f,150f));
@@ -75,6 +77,56 @@ public partial class NavalWorldMap : MonoBehaviour
         material=new Material(shader);material.color=new Color(0.045f,0.30f,0.39f);
         if(material.HasProperty("_Glossiness"))material.SetFloat("_Glossiness",0.8f);
         water.AddComponent<MeshRenderer>().sharedMaterial=material;
+    }
+
+    private void BuildRangeDisplay(ObjectPlacedInLevel[] placed)
+    {
+        ObjectPlacedInLevel platform=null;
+        bool trials=false;
+        foreach(var item in placed)
+        {
+            if(item.name==NavalEraMarker.BismarckWater)trials=true;
+            if(item.name=="Remote launch platform")platform=item;
+        }
+        if(!trials||platform==null)return;
+        var renderer=platform.GetComponentInChildren<Renderer>();
+        if(renderer==null)return;
+
+        Shader shader=Shader.Find("Standard");
+        if(shader==null)shader=Shader.Find("Unlit/Color");
+        shoreDisplayPaints=new[]{
+            new Material(shader){color=new Color(.20f,.24f,.24f)},
+            new Material(shader){color=new Color(.39f,.45f,.44f)},
+            new Material(shader){color=new Color(.20f,.29f,.13f)},
+            new Material(shader){color=new Color(.32f,.41f,.19f)}
+        };
+        Bounds platformBounds=renderer.bounds;
+        var display=new GameObject("Training torpedo in the bushes").transform;
+        display.SetParent(transform,false);
+        display.position=new Vector3(platformBounds.center.x+3.1f,platformBounds.max.y,platformBounds.center.z-2.8f);
+        display.rotation=Quaternion.Euler(0f,28f,0f);
+        DisplayPart(display,PrimitiveType.Capsule,new Vector3(0f,.26f,0f),new Vector3(.45f,2.1f,.45f),shoreDisplayPaints[0],Quaternion.Euler(90f,0f,0f));
+        DisplayPart(display,PrimitiveType.Cube,new Vector3(0f,.25f,-1.69f),new Vector3(.61f,.07f,.47f),shoreDisplayPaints[1],Quaternion.identity);
+        DisplayPart(display,PrimitiveType.Cube,new Vector3(0f,.25f,-1.69f),new Vector3(.07f,.46f,.47f),shoreDisplayPaints[1],Quaternion.identity);
+        for(int i=0;i<5;i++)
+        {
+            float z=-1.60f+i*.73f;
+            DisplayPart(display,PrimitiveType.Cube,new Vector3(.48f,.23f,z),new Vector3(.67f,.46f,.79f),shoreDisplayPaints[2],Quaternion.Euler(0f,i*21f,0f));
+            DisplayPart(display,PrimitiveType.Cube,new Vector3(.61f,.45f,z+.12f),new Vector3(.44f,.36f,.56f),shoreDisplayPaints[3],Quaternion.Euler(0f,32f-i*16f,0f));
+        }
+    }
+
+    private void DisplayPart(Transform parent,PrimitiveType shape,Vector3 position,Vector3 size,Material paint,Quaternion rotation)
+    {
+        var part=GameObject.CreatePrimitive(shape);
+        part.transform.SetParent(parent,false);
+        part.transform.localPosition=position;
+        part.transform.localScale=size;
+        part.transform.localRotation=rotation;
+        var collider=part.GetComponent<Collider>();
+        collider.enabled=false;
+        Destroy(collider);
+        part.GetComponent<Renderer>().sharedMaterial=paint;
     }
     public void SetFocus(Transform target){focus=target;}
     public void SetOcean(NavalWater water){ocean=water;horizon.GetComponent<Renderer>().sharedMaterial=water.SurfaceMaterial;}
@@ -249,5 +301,6 @@ public partial class NavalWorldMap : MonoBehaviour
         foreach(Renderer r in preview)if(r!=null)r.enabled=true;
         if(camera!=null)camera.farClipPlane=previousFar;
         if(mesh!=null)Destroy(mesh);if(material!=null)Destroy(material);
+        if(shoreDisplayPaints!=null)foreach(var paint in shoreDisplayPaints)Destroy(paint);
     }
 }

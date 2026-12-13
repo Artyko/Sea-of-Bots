@@ -12,7 +12,11 @@ public partial class NavalStations
     private readonly float[] bismarckRudderAngles=new float[2];
     internal Vector3 BismarckObserverPost {get{var post=NavalBismarckDirectorDeck.Post(hull.Definition);return new Vector3(post.X,post.Y,post.Z);}}
     internal bool BismarckObserverReady;
-    internal bool BismarckOpticsManned {get{return BismarckObserverReady&&bismarckDirectors!=null&&bismarckDirectors[0].Functional;}}
+    internal bool BismarckObserverAvailable
+    {
+        get{return bismarckDirectors!=null&&bismarckDirectors[0].Functional&&!hull.DeckGapAt(BismarckObserverPost,.75f);}
+    }
+    internal bool BismarckOpticsManned {get{return BismarckObserverReady&&BismarckObserverAvailable;}}
 
     private void BuildBismarckControls(Material metal,Material accent,Material dark)
     {
@@ -36,6 +40,7 @@ public partial class NavalStations
             var head=new Vector3(i==0?0f:-.46f,y,z);
             float halfInstrument=i==0?.44f:.19f;
             ArmoredDecoration(boat,metal,head+Vector3.down*.16f,new Vector3(.18f,.32f,.18f),true);
+            var opticalAnchor=hull.Voxels[hull.Voxels.Count-1];
             ArmoredDecoration(boat,accent,head+Vector3.down*.28f,new Vector3(.32f,.08f,.30f),true);
             Transform optical=Root("Optical director head",head);bismarckOpticalHeads[i]=optical;
             int rotatingStart=hull.Voxels.Count;
@@ -47,7 +52,7 @@ public partial class NavalStations
                 var glass=hull.AddVoxel(optical,dark,lens+Vector3.forward*.067f,new Vector3(.104f,.105f,.014f),false,false);
                 glass.Metallic=true;glass.SetNonPhysicalDecoration(true);
             }
-            for(int cell=rotatingStart;cell<hull.Voxels.Count;cell++)hull.Voxels[cell].MovableEquipment=true;
+            AnchorRotatingEquipment(rotatingStart,opticalAnchor);
             if(i==0)
             {
                 ArmoredDecoration(boat,accent,head+new Vector3(-.10f,-.13f,-.10f),new Vector3(.06f,.06f,.10f),false);
@@ -60,12 +65,22 @@ public partial class NavalStations
                 i==0?NavalBismarckDirectorDeck.Z:NavalBismarckLayout.BridgeZ);
             bismarckRadarPosts[i]=dish+Vector3.up*.22f;
             ArmoredDecoration(boat,metal,dish,new Vector3(.06f,.34f,.06f),true);
+            var radarAnchor=hull.Voxels[hull.Voxels.Count-1];
             Transform aerial=Root("Radar aerial",dish+Vector3.up*.19f);bismarckAerials[i]=aerial;
             rotatingStart=hull.Voxels.Count;
             ArmoredDecoration(aerial,accent,Vector3.zero,new Vector3(.54f,.24f,.06f),false);
-            for(int cell=rotatingStart;cell<hull.Voxels.Count;cell++)hull.Voxels[cell].MovableEquipment=true;
+            AnchorRotatingEquipment(rotatingStart,radarAnchor);
             bismarckRadar[i]=new NavalRepairableMechanism(hull,hull.Voxels.GetRange(first,hull.Voxels.Count-first),
                 false,false,"Радиолокационный пост "+(i+1),false,false,false);
+        }
+    }
+
+    private void AnchorRotatingEquipment(int first,NavalHullVoxel anchor)
+    {
+        for(int i=first;i<hull.Voxels.Count;i++)
+        {
+            hull.Voxels[i].MovableEquipment=true;
+            hull.Voxels[i].EquipmentAnchor=anchor;
         }
     }
 
@@ -138,7 +153,7 @@ public partial class NavalCrewController
 
     private void AssignBismarckObserver(bool emergency)
     {
-        if(!hull.Definition.Bismarck||emergency)return;
+        if(!hull.Definition.Bismarck||emergency||!stations.BismarckObserverAvailable)return;
         int selected=-1;
         float best=float.PositiveInfinity;
         Vector3 post=stations.BismarckObserverPost;
@@ -155,6 +170,7 @@ public partial class NavalCrewController
     private bool TickBismarckObserver(int i,float dt)
     {
         if(assigned[i]!=BismarckObserverRole)return false;
+        if(!stations.BismarckObserverAvailable){assigned[i]=-1;return false;}
         var worker=workers[i];
         Vector3 post=stations.BismarckObserverPost;
         roles[i]=BismarckObserverRole;
