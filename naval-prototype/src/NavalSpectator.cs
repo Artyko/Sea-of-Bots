@@ -21,7 +21,7 @@ public partial class NavalTestWorld
     }
     public void BeginSpectating()
     {
-        if(Spectating)return;
+        if(Spectating||PhotoModeActive)return;
         RememberLiveCamera();CloseShipMenu();SetStationLock(false);SetSwimming(false);
         if(stations!=null)stations.Exit();
         if(hull!=null&&hull.Bilge!=null)hull.Bilge.ReleasePlayer();

@@ -28,7 +28,7 @@ public partial class NavalTestWorld
     }
     public bool ConvoyBattleFinished {get{return convoyResult!=null;}}
     public bool ConvoyAirSupport {get;private set;}
-    public bool DefendsAgainstRaid(NavalHull ship){return !ConvoyAirSupport||!ship.Definition.Destroyer;}
+    public bool DefendsAgainstRaid(NavalHull ship){return BismarckTrial?ship==hull:!ConvoyAirSupport||!ship.Definition.Destroyer;}
     private int randomAirWaves=-1;
     private void ReviewAirSupport(){
         if(randomAirWaves<0){randomAirWaves=NavalAirRaidMath.SupportWaveCount(Random.Range(0,6));Debug.Log("[NavalPrototype] Convoy aviation plan: waves="+randomAirWaves);}
@@ -56,7 +56,7 @@ public partial class NavalTestWorld
 
     public void RecordConvoySailor(Character sailor,NavalHull ship)
     {
-        if(ConvoyMission&&convoyResult==null&&sailor!=null)convoySailors[sailor]=ship.Definition.Destroyer?1:0;
+        if((ConvoyMission||BismarckTrial&&ship==hull)&&convoyResult==null&&sailor!=null)convoySailors[sailor]=ship.Definition.Destroyer?1:0;
     }
     public void RecordConvoyShot(Transform source,bool torpedo,bool hit)
     {
@@ -264,7 +264,7 @@ public partial class NavalTestWorld
     internal void AirRaidLosses(out int lost,out int dead)
     {
         int ships,interceptors;CountConvoyShips(out ships,out interceptors);
-        lost=4-ships;dead=0;
+        lost=BismarckTrial?(hull.Sunk?1:0):4-ships;dead=0;
         foreach(var sailor in convoySailors)if(sailor.Key==null||!sailor.Key.IsAlive())dead++;
     }
 

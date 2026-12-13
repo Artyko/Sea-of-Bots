@@ -2,7 +2,7 @@
 
 public partial class NavalTestWorld
 {
-    private Transform helmCamera;
+    private Transform helmCamera,helmCameraParent;
     private bool helmOrbitActive;
     private float helmOrbitYaw,helmOrbitPitch;
     private Vector3 helmCameraLocalPosition;
@@ -10,12 +10,13 @@ public partial class NavalTestWorld
 
     private void RestoreHelmCamera()
     {
-        if (helmCamera != null)
+        if (helmCamera != null&&helmCamera.parent==helmCameraParent)
         {
             helmCamera.localPosition = helmCameraLocalPosition;
             helmCamera.localRotation = helmCameraLocalRotation;
         }
         helmCamera = null;
+        helmCameraParent = null;
     }
 
     private void UpdateHelmCamera()
@@ -37,6 +38,7 @@ public partial class NavalTestWorld
             helmOrbitPitch=Mathf.Clamp(helmOrbitPitch-Input.GetAxisRaw("Mouse Y")*4f,12f,82f);
         }
         helmCamera = liveCamera.transform;
+        helmCameraParent = helmCamera.parent;
         helmCameraLocalPosition = helmCamera.localPosition;
         helmCameraLocalRotation = helmCamera.localRotation;
         Vector3 focus = boat.position + Vector3.up * (hull.Definition.WeatherDeck * hull.WorldScale + 1.5f);

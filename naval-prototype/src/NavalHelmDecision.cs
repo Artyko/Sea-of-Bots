@@ -17,7 +17,7 @@ public sealed class NavalHelmDecision
  {
   bool noArmedBattery=guns.PortCombatWorking+guns.StarboardCombatWorking==0&&!guns.MainBatteryCombatAvailable&&(guns.Torpedoes==null||!guns.Torpedoes.HasCombatPotential);
   int next=NavalHelmIntentMath.Mode(guns.RescueStop,guns.MustBoard,retreat||noArmedBattery&&!guns.MustBoard||guns.CrewRepairRetreat||guns.SteamPlant!=null&&guns.SteamPlant.PropulsionFloodEmergency||guns.AllGunsBroken&&guns.CanRestoreGun);
-  var mission=NavalTestWorld.Active;bool interceptor=mission!=null&&mission.ConvoyMission&&hull.Definition.Destroyer;
+  var mission=NavalTestWorld.Active;bool interceptor=mission!=null&&mission.FleetBattle&&hull.Definition.Destroyer;
   if(interceptor){
    float launched=guns.Torpedoes!=null?guns.Torpedoes.LastLaunch:0f;
    if(launched>convoyLastLaunch){convoyLastLaunch=launched;convoyReengage=false;convoyRepairUntil=0;}

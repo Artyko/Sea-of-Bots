@@ -17,7 +17,7 @@ public sealed class NavalFurnishings : MonoBehaviour
     var cell=hull.AddVoxel(hull.Root,palette[box.Palette],new Vector3(box.X,box.Y,box.Z),
         new Vector3(box.Width,box.Height,box.Depth),false,false);
     cell.gameObject.name="NavalPrototype_"+box.Item;
-    cell.SetNonPhysicalDecoration(true);cell.Metallic=true;cell.Flammable=false;
+    cell.BulkheadFurnishing=true;cell.SetNonPhysicalDecoration(true);cell.Metallic=true;cell.Flammable=false;
     continue;
    }
    int begin=hull.Voxels.Count;

@@ -84,8 +84,8 @@ public sealed partial class NavalSteamPlant {
    if(world!=null&&world.WaterLevelAt(outlet)>=outlet.y)return;
    float size=Mathf.Lerp(.30f,.56f,density),life=Mathf.Lerp(4.6f,6.2f,density);
    Vector3 drift=velocity*.38f+Vector3.up*Mathf.Lerp(2.4f,3.8f,density);
-   smoke.EmitPlume(outlet,drift,steamMaterial,size,life,.82f,3.1f);
-   smoke.EmitPlume(outlet-hull.Root.forward*.62f,drift,steamMaterial,size*.82f,life*.86f,.76f,2.7f);
+   smoke.EmitPlume(outlet,drift,smokeMaterial,size,life,.82f,3.1f);
+   smoke.EmitPlume(outlet-hull.Root.forward*.62f,drift,smokeMaterial,size*.82f,life*.86f,.76f,2.7f);
    return;
   }
   smoke.EmitPlume(outlet,velocity*.12f+Vector3.up*Mathf.Lerp(1.8f,3,density),smokeMaterial,Mathf.Lerp(.16f,.29f,density),Mathf.Lerp(4.8f,6.6f,density),1.15f,3.15f);

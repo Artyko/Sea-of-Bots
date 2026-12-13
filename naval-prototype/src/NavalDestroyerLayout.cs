@@ -74,12 +74,16 @@ public static class NavalDestroyerLayout {
    if(previous.Z>-43f/q&&p.Z<-43f/q)result.Add(new NavalWalkPoint(Math.Sign(p.X)*5.6f/q,p.Y,-42f/q));
   }result.Add(p);previous=p;}return result;
  }
- public static void Box(NavalHull h,Material m,Vector3 p,Vector3 worldSize,bool shell,bool solid,List<NavalHullVoxel> group,float panelMetres=1f){
+ public static void Box(NavalHull h,Material m,Vector3 p,Vector3 worldSize,bool shell,bool solid,List<NavalHullVoxel> group,float panelMetres=1f)
+ {Box(h,m,p,worldSize,shell,solid,group,NavalBottomLayer.None,panelMetres);}
+
+ private static void Box(NavalHull h,Material m,Vector3 p,Vector3 worldSize,bool shell,bool solid,List<NavalHullVoxel> group,NavalBottomLayer bottomLayer,float panelMetres=1f){
   Vector3 size=worldSize/h.WorldScale;int nx=Math.Max(1,(int)Math.Ceiling(worldSize.x/panelMetres)),ny=Math.Max(1,(int)Math.Ceiling(worldSize.y/panelMetres)),nz=Math.Max(1,(int)Math.Ceiling(worldSize.z/panelMetres));
   for(int x=0;x<nx;x++)for(int y=0;y<ny;y++)for(int z=0;z<nz;z++){
    Vector3 unit=new Vector3(size.x/nx,size.y/ny,size.z/nz),at=p+new Vector3((x+.5f)/nx*size.x-size.x*.5f,(y+.5f)/ny*size.y-size.y*.5f,(z+.5f)/nz*size.z-size.z*.5f);
    var c=h.AddVoxel(h.Root,m,at,unit,shell,solid);c.Metallic=true;c.Flammable=false;if(group!=null)group.Add(c);
-   if(shell)c.OpeningArea=unit.y<unit.x&&unit.y<unit.z?unit.x*unit.z:unit.y*Math.Max(unit.x,unit.z);
+   c.BottomLayer=bottomLayer;
+   if(shell||bottomLayer!=NavalBottomLayer.None)c.OpeningArea=unit.y<unit.x&&unit.y<unit.z?unit.x*unit.z:unit.y*Math.Max(unit.x,unit.z);
   }
  }
  public static void BuildHull(NavalHull h,Material steel,Material deck){
@@ -88,18 +92,16 @@ public static class NavalDestroyerLayout {
    float w=NavalDestroyerDesign.HalfWidth(zc),slope=Math.Abs(NavalDestroyerDesign.HalfWidth(z1)-NavalDestroyerDesign.HalfWidth(z0));
    float top=zc>=29.5f?Foredeck(s):s.WeatherDeck;
    for(int side=-1;side<=1;side+=2)Box(h,steel,new Vector3(side*w/q,(s.HoldFloor-.2f/q+top+.8f/q)*.5f,zc/q),new Vector3(.20f+slope,(top-s.HoldFloor)*q+1f,dz),true,true,null);
-   // One watertight structural floor, directly accessible from the hold.
-   // A separate sealed slab below this deck made bottom leaks impossible to reach.
-   Box(h,steel,new Vector3(0,s.HoldFloor-.1f/q,zc/q),new Vector3(w*2,.2f,dz),true,true,null);
-   // Protective lower casing encloses the existing bilge tanks and pipe runs.
-   // The accessible upper floor remains the watertight boundary of the occupied hold.
-   Box(h,steel,new Vector3(0,s.HoldFloor-1.5f/q,zc/q),new Vector3(w*2,.2f,dz),false,true,null);
-   for(int side=-1;side<=1;side+=2)Box(h,steel,new Vector3(side*w/q,s.HoldFloor-.85f/q,zc/q),new Vector3(.20f+slope,1.5f,dz),false,true,null);
+   // The crew can seal the inner skin from the hold. The casing below it
+   // encloses the recess around the existing ballast tanks and pipe runs.
+   Box(h,steel,new Vector3(0,s.HoldFloor-.1f/q,zc/q),new Vector3(w*2,.2f,dz),true,true,null,NavalBottomLayer.Inner);
+   Box(h,steel,new Vector3(0,s.HoldFloor-1.5f/q,zc/q),new Vector3(w*2,.2f,dz),false,true,null,NavalBottomLayer.Outer);
+   for(int side=-1;side<=1;side+=2)Box(h,steel,new Vector3(side*w/q,s.HoldFloor-.85f/q,zc/q),new Vector3(.20f+slope,1.5f,dz),false,true,null,NavalBottomLayer.Outer);
    bool hatch=Math.Abs(Math.Abs(zc)-20.5f)<4.6f;
    if(hatch){Box(h,deck,new Vector3(0,top-.1f/q,zc/q),new Vector3(4.4f,.2f,dz),false,true,null);for(int side=-1;side<=1;side+=2)Box(h,deck,new Vector3(side*(w+4.6f)*.5f/q,top-.1f/q,zc/q),new Vector3(Math.Max(.1f,w-4.6f),.2f,dz),false,true,null);}
    else Box(h,deck,new Vector3(0,top-.1f/q,zc/q),new Vector3(w*2,.2f,dz),false,true,null);
   }
-  for(int end=-1;end<=1;end+=2)Box(h,steel,new Vector3(0,s.HoldFloor-.85f/q,end*6),new Vector3(s.HullHalfWidth(end*6)*q*2,1.5f,.2f),false,true,null);
+  for(int end=-1;end<=1;end+=2)Box(h,steel,new Vector3(0,s.HoldFloor-.85f/q,end*6),new Vector3(s.HullHalfWidth(end*6)*q*2,1.5f,.2f),false,true,null,NavalBottomLayer.Outer);
   for(int end=-1;end<=1;end+=2){float top=end>0?Foredeck(s):s.WeatherDeck;Box(h,steel,new Vector3(0,(s.HoldFloor-.2f/q+top+.8f/q)*.5f,end*6),new Vector3(s.HullHalfWidth(end*6)*q*2,(top-s.HoldFloor)*q+1f,.2f),true,true,null);}
  }
  public static void BuildDecks(NavalHull h,Material steel,Material trim){var s=h.Definition;float q=s.Scale;

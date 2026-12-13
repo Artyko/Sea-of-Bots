@@ -112,12 +112,12 @@ public partial class NavalTestWorld
     private bool climbingCapitalLadder;
     private Vector3 capitalLadderGoal,capitalLadderFeet,capitalLadderFinal;
     private bool capitalLadderTransfer;
-    private bool TickCapitalLadder(float dt)
+    private bool TickCapitalLadder(float dt,bool acceptInput=true)
     {
-        if(hull==null||!hull.Definition.CapitalShip||Spectating||swimming)return false;
+        if(hull==null||!hull.Definition.CapitalShip||Spectating||swimming||player==null||!player.IsAlive())return false;
         if(climbingCapitalLadder)
         {
-            if(hull.Sunk||Input.GetKeyDown(KeyCode.E)){climbingCapitalLadder=false;return true;}
+            if(hull.Sunk||acceptInput&&Input.GetKeyDown(KeyCode.E)){climbingCapitalLadder=false;return true;}
             capitalLadderFeet=Vector3.MoveTowards(capitalLadderFeet,capitalLadderGoal,2.4f*dt/hull.WorldScale);
             var body=player.GetComponentInChildren<CharacterController>();
             bool enabled=body!=null&&body.enabled;if(enabled)body.enabled=false;
@@ -126,7 +126,7 @@ public partial class NavalTestWorld
             if((capitalLadderFeet-capitalLadderGoal).sqrMagnitude<.00001f){if(capitalLadderTransfer){capitalLadderGoal=capitalLadderFinal;capitalLadderTransfer=false;}else climbingCapitalLadder=false;}
             return true;
         }
-        if(!Input.GetKeyDown(KeyCode.E)||stations.Operating)return false;
+        if(!acceptInput||!Input.GetKeyDown(KeyCode.E)||stations.Operating)return false;
         Vector3 foot=boat.InverseTransformPoint(player.transform.position-Vector3.up*footOffset);
         var bottom=NavalCapitalAADeck.Bottom(hull.Definition);
         var top=NavalCapitalAADeck.Landing(hull.Definition);

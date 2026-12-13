@@ -9,7 +9,8 @@ public partial class NavalStations {
  private float CapitalReload {get{return hull.Definition.Bismarck?36f:NavalCapitalLayout.Reload;}}
  private float CapitalTubeSpacing {get{return hull.Definition.Bismarck?.29f:.18f;}}
  private float CapitalMuzzleZ {get{return NavalGunDimensions.Muzzle(CapitalCalibre)*CapitalBarrelLengthScale/hull.WorldScale;}}
- private void CalibratedTube(Transform parent,Material metal,Material rim,int mm,float metresPerUnit,float x=0,float lengthScale=1f){
+ private void CalibratedTube(Transform parent,Material metal,Material rim,int mm,float metresPerUnit,float x=0,float lengthScale=1f,
+  System.Collections.Generic.List<NavalHullVoxel> functionalCells=null){
   int first=hull.Voxels.Count;
   float q=metresPerUnit,tip=NavalGunDimensions.Muzzle(mm)*lengthScale,wide=NavalGunDimensions.BreechDiameter(mm),tube=NavalGunDimensions.TubeDiameter(mm);
   hull.AddDecorationBox(parent,metal,new Vector3(x,0,tip*.08f/q),new Vector3(wide,wide,tip*.22f)/q,true);
@@ -26,6 +27,8 @@ public partial class NavalStations {
    hull.AddDecorationBox(parent,metal,new Vector3(x,0,tip*.30f/q),new Vector3(wide*.82f,wide*.82f,tip*.42f)/q,true);
    for(int side=-1;side<=1;side+=2)hull.AddDecorationBox(parent,rim,new Vector3(x+side*wide*.48f/q,-wide*.35f/q,tip*.22f/q),new Vector3(.14f,.14f,tip*.48f)/q,true);
   }
+  if(functionalCells!=null)
+   for(int i=first;i<hull.Voxels.Count;i++)functionalCells.Add(hull.Voxels[i]);
   // Four lips leave the muzzle visibly hollow rather than a solid black cap.
   float bore=NavalGunDimensions.Bore(mm),lip=(tube-bore)*.5f;
   for(int side=-1;side<=1;side+=2){

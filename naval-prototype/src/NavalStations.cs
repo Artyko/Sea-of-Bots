@@ -73,7 +73,7 @@ public partial class NavalStations : MonoBehaviour
     public int PortWorking {get{UpdateGunAvailability();return portWorking;}}
     public int StarboardWorking {get{UpdateGunAvailability();return starboardWorking;}}
     public int WorkingGuns {get{UpdateGunAvailability();return hull.Definition.Destroyer?portWorking:portWorking+starboardWorking;}}
-    public int HeelInhibitedGuns {get{int count=0;float roll=NavalHullStability.Roll(boat);for(int gun=0;gun<GunCount;gun++)if(Functional(gun+1)&&!NavalCasemateHeelMath.CanOperate(gun,roll))count++;return count+HeavySideWorking(1);}}
+    public int HeelInhibitedGuns {get{int count=0;float roll=NavalHullStability.Roll(boat);for(int gun=0;gun<GunCount;gun++)if(Functional(gun+1)&&!NavalCasemateHeelMath.CanOperate(gun,roll))count++;return count;}}
     public int PortCombatWorking {get{int count=0;float roll=NavalHullStability.Roll(boat);for(int gun=0;gun<GunCount;gun+=hull.Definition.Destroyer?1:2)if(Functional(gun+1)&&(hull.Cargo==null||hull.Cargo.AmmoAtGun(gun)>0)&&NavalCasemateHeelMath.CanOperate(gun,roll))count++;return count+HeavySideWorking(1);}}
     public int StarboardCombatWorking {get{int count=0;float roll=NavalHullStability.Roll(boat);for(int gun=hull.Definition.Destroyer?0:1;gun<GunCount;gun+=hull.Definition.Destroyer?1:2)if(Functional(gun+1)&&(hull.Cargo==null||hull.Cargo.AmmoAtGun(gun)>0)&&NavalCasemateHeelMath.CanOperate(gun,roll))count++;return count+HeavySideWorking(2);}}
     public float CombatOrbitSign(float preferred)
@@ -152,7 +152,7 @@ public partial class NavalStations : MonoBehaviour
     // Steam captains withdraw on weapon loss; sail-era last-attack behavior remains available.
     public bool MustBoard {get{return !hull.Definition.SteamPowered&&AllGunsBroken&&!CanRestoreGun;}}
     public Vector3 Post(int station)
-    {return station==SailStation?SailPost:station==0?(EmergencySteering?TillerPost:new Vector3(0f,hull.Definition.HelmDeck,NavalShipDefinition.HelmZ(hull.Definition))):(hull.Definition.Destroyer||hull.Definition.Bismarck)&&openShields!=null&&openShields[station-1]!=null?hull.Definition.GunPosition(station-1)+openShields[station-1].localRotation*new Vector3(0,NavalGunStationLayout.OperatorHeightOffset,-NavalGunStationLayout.RearDistance)/hull.WorldScale:hull.Definition.GunOperator(station-1);}
+    {return station==SailStation?SailPost:station==0?(EmergencySteering?TillerPost:new Vector3(0f,hull.Definition.HelmDeck,NavalShipDefinition.HelmZ(hull.Definition))):hull.Definition.Destroyer&&openShields!=null&&openShields[station-1]!=null?hull.Definition.GunPosition(station-1)+openShields[station-1].localRotation*new Vector3(0,NavalGunStationLayout.OperatorHeightOffset,-NavalGunStationLayout.RearDistance)/hull.WorldScale:hull.Definition.GunOperator(station-1);}
     public Vector3 CrewPosition(int station){return boat.TransformPoint(Post(station));}
     public Vector3 CrewForward(int station) { return station==0||station==SailStation?boat.forward:barrels[station-1].forward; }
     public bool AimAndFire(int gun,Vector3 target,float dt,Character sailor)
@@ -258,7 +258,7 @@ public partial class NavalStations : MonoBehaviour
                 hull.AddDecorationBox(barrels[i], black, new Vector3(0f, 0f, 0.55f), new Vector3(0.38f, 0.38f, 1.3f), true);
                 hull.AddDecorationBox(barrels[i], trim, new Vector3(0f, 0f, 0.9f), new Vector3(0.42f, 0.42f, 0.1f), true);
             }
-            pitch[i] = 5f; Aim(i);
+            pitch[i] = 5f; Aim(i,hull.Definition.Bismarck);
         }
         Vector3 cleat=SailPost+(SteamPowered?NavalSteamLayout.PedestalOffset(hull.WorldScale):new Vector3(NavalSailWorkLayout.CleatOffset,.45f,0)/hull.WorldScale);
         hull.AddDecorationBox(boat,SteamPowered?black:wood,cleat,new Vector3(SteamPowered?.24f:.16f,.9f,SteamPowered?.24f:.16f)/hull.WorldScale,!SteamPowered);
@@ -327,6 +327,7 @@ public partial class NavalStations : MonoBehaviour
             if(active==SailStation)sailControl.Adjust(0,0);
             if (active >= 0)
             {
+                if(active<=GunCount&&active>0)EnsureArtillerySight();
                 Vector3 facing = active == 0 || active == SailStation ? boat.forward : barrels[active - 1].forward;
                 facing.y = 0f;
                 if (facing.sqrMagnitude > 0.001f) player.transform.rotation = Quaternion.LookRotation(facing);
@@ -354,9 +355,9 @@ public partial class NavalStations : MonoBehaviour
         {
             int gun = active - 1;
             yaw[gun] = Mathf.Clamp(yaw[gun] + ((Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) ? 1f : 0f) -
-                (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1f : 0f)) * 28f * dt, -hull.Definition.GunTraverse, hull.Definition.GunTraverse);
+                (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1f : 0f)) * 28f * dt+Input.GetAxis("Mouse X")*2.7f, -hull.Definition.GunTraverse, hull.Definition.GunTraverse);
             pitch[gun] = Mathf.Clamp(pitch[gun] + ((Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow) ? 1f : 0f) -
-                (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow) ? 1f : 0f)) * 24f * dt, NavalGunneryMath.MinimumPitch, NavalGunneryMath.MaximumPitch);
+                (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow) ? 1f : 0f)) * 24f * dt+Input.GetAxis("Mouse Y")*2.7f, NavalGunneryMath.MinimumPitch, NavalGunneryMath.MaximumPitch);
             Aim(gun);
             if ((Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.Space)) && Time.time >= readyAt[gun]) Fire(gun);
         }
@@ -370,7 +371,17 @@ public partial class NavalStations : MonoBehaviour
             barrels[i].localPosition = new Vector3(0f, hull.Definition.GunAxisHeight, 0f) - barrels[i].localRotation * Vector3.forward * recoil;
         }
     }
-    private void Aim(int gun) {var rotation=Quaternion.Euler(-pitch[gun],hull.Definition.GunBaseYaw(gun)+yaw[gun],0);if(hull.Definition.Destroyer||hull.Definition.Bismarck){ApplyOpenGunAim(gun,rotation);if(openShields!=null&&openShields[gun]!=null)openShields[gun].localRotation=Quaternion.Euler(0,hull.Definition.GunBaseYaw(gun)+yaw[gun],0);}else barrels[gun].localRotation=rotation;}
+    private void Aim(int gun,bool initialize=false)
+    {
+        var rotation=Quaternion.Euler(-pitch[gun],hull.Definition.GunBaseYaw(gun)+yaw[gun],0);
+        if(hull.Definition.Destroyer||hull.Definition.Bismarck)
+        {
+            ApplyOpenGunAim(gun,rotation,initialize);
+            if(openShields!=null&&openShields[gun]!=null)
+                openShields[gun].localRotation=Quaternion.Euler(0,hull.Definition.GunBaseYaw(gun)+yaw[gun],0);
+        }
+        else barrels[gun].localRotation=rotation;
+    }
     private int functionalRevision=-1;
     private uint checkedStations,workingStations;
 
@@ -436,7 +447,8 @@ public partial class NavalStations : MonoBehaviour
             NavalShotPuff.Create(transform, muzzle + Random.insideUnitSphere * 0.18f,
                 direction * Random.Range(0.7f, 2.6f) + Vector3.up * Random.Range(0.6f, 1.3f) + Random.insideUnitSphere * 0.7f,
                 smoke, Random.Range(1.1f, 2.1f), Random.Range(0.16f, 0.34f));
-        Debug.Log("[NavalPrototype] Cannon fired: "+boat.name+" "+hull.Definition.Name+" gun="+(gun+1)+" "+(gun%2==0?"port":"starboard")+" pitch="+pitch[gun].ToString("F1"));
+        Debug.Log("[NavalPrototype] Cannon fired: "+boat.name+" "+hull.Definition.Name+" gun="+(gun+1)+" "+(gun%2==0?"port":"starboard")+" pitch="+pitch[gun].ToString("F1")+
+            (hull.Definition.Bismarck?" calibre="+NavalBismarckLayout.SecondaryCalibre+"mm tube="+tube.ToString("F1"):""));
         return true;
     }
     public void Exit() { playerCapitalSlot=-1; if(Torpedoes!=null)Torpedoes.Exit();state.Exit(); ForwardInput = 0f; TurnInput = 0f; }
@@ -453,8 +465,8 @@ public partial class NavalStations : MonoBehaviour
         if(Torpedoes!=null&&Torpedoes.PlayerOperating)return;
         if(EnemyControlled||NavalTestWorld.Active!=null&&NavalTestWorld.Active.Spectating)return;
         string text = active == 0 ? (EmergencySteering?"АВАРИЙНЫЙ РУМПЕЛЬ (поворот ×⅓): A/D":SteamPowered?"ШТУРВАЛ + ТЕЛЕГРАФ: A/D — курс; W/S — ход; C — авто":"ШТУРВАЛ: A/D — поворот")+"; E — выйти." :
-            (active==SailStation?(SteamPowered?"МАШИННЫЙ ТЕЛЕГРАФ":"ПАРУСА")+": W — добавить ход; S — убрать / задний ход; C — авто; E — выйти\nПоложение: "+(SailSetting*100).ToString("F0")+"%":active > 0 ? "CANNON: A/D = aim +/-"+hull.Definition.GunTraverse+"; W/S = elevation; LMB/Space = fire; E = leave\nReload: " +
-                Mathf.Max(0f, readyAt[active - 1] - Time.time).ToString("F1") + " s" :
+            (active==SailStation?(SteamPowered?"МАШИННЫЙ ТЕЛЕГРАФ":"ПАРУСА")+": W — добавить ход; S — убрать / задний ход; C — авто; E — выйти\nПоложение: "+(SailSetting*100).ToString("F0")+"%":active > 0 ? "Мышь / A/D, W/S — наводка · ЛКМ / Space — выстрел · E — выйти\nПерезарядка: " +
+                Mathf.Max(0f, readyAt[active - 1] - Time.time).ToString("F1") + " с" :
                 (nearest >= 0 ? "Press E: " + (nearest==SailStation?PropulsionName:nearest == 0 ? (EmergencySteering?"аварийный румпель в корме трюма":"ship wheel") : ((nearest-1)%2==0?"port cannon ":"starboard cannon ")+((nearest-1)/2+1)) :
                     "Approach a cannon or the stern wheel and press E"));
         if(active < 0 && nearest >= 0 && !Functional(nearest))
@@ -533,24 +545,33 @@ public class NavalCannonball : MonoBehaviour
 
     private float travelled;
     private NavalHull armedHull;
+    private bool armedAtOuterShell;
+    private NavalHull wetEntryHull;
+    private float seaTravelAtHullEntry;
     private bool waterStopped;
+    private Transform restingHold;
+    private Vector3 restingHoldPoint;
     private float armedDetonateAt,armedResidual,armedTravelled,armedStepOffset;
     private readonly System.Collections.Generic.HashSet<NavalHullVoxel> penetratedCells=new System.Collections.Generic.HashSet<NavalHullVoxel>();
+    private System.Collections.Generic.HashSet<BaseBodyPart> penetratedBodyParts;
     private bool convoyHitRecorded;
     public void Initialize(Vector3 speed, Transform ship, NavalHull shell, FirstPersonMover player, NavalWater sea, Material material,Material sparks, float end,bool enemy=false,Character robot=null,float power=1f,float radiusScale=1f,bool armorPiercingBurst=false,float burstRadiusMetres=0f)
     { var mission=NavalTestWorld.Active;if(mission!=null)mission.RecordConvoyShot(ship,false,false); Active.Add(this);velocity = speed; boat = ship; hull = shell; owner = player; ocean = sea; splash = material;metalSpark=sparks; expires = end; attackId = nextAttackId++; hostile=enemy;attacker=robot!=null?robot:player;projectilePower=Mathf.Max(.1f,power);projectileRadiusScale=Mathf.Clamp(radiusScale,1f,3f);internalArmorPiercingBurst=armorPiercingBurst;internalBurstRadius=burstRadiusMetres; }
     private void Update()
     {
-        if (boat == null) { Destroy(gameObject); return; }
-        if(armedHull!=null&&Time.time>=armedDetonateAt){DetonateArmed(transform.position,"two-second fuse");return;}
-        if(armedHull==null&&Time.time>=expires)
+        bool armed=armedHull!=null;
+        if (boat==null&&!armed) { Destroy(gameObject); return; }
+        NavalTestWorld world=NavalTestWorld.Active;
+        if(world!=null?!world.SimulationActive:Time.timeScale==0f||owner==null||!owner.IsPlayerInputEnabled())return;
+        if(restingHold!=null)transform.position=restingHold.TransformPoint(restingHoldPoint);
+        var flight=NavalShellFuse.FlightAt(armed,Time.time,armedDetonateAt,expires,waterStopped);
+        if(flight==NavalShellFuse.Flight.Detonate){DetonateArmed(transform.position,"two-second fuse");return;}
+        if(flight==NavalShellFuse.Flight.Expired)
         {
             Destroy(gameObject);
             return;
         }
-        NavalTestWorld world=NavalTestWorld.Active;
-        if (Time.timeScale == 0f || (world!=null?!world.SimulationActive:owner==null||!owner.IsPlayerInputEnabled())) return;
-        if(waterStopped)return;
+        if(flight==NavalShellFuse.Flight.Waiting)return;
         float remaining=Mathf.Min(Time.deltaTime,0.05f);
         float clearance=submerged?0f:WaterClearance(transform.position);
         while(remaining>0.00001f)
@@ -577,14 +598,19 @@ public class NavalCannonball : MonoBehaviour
                 travelled+=step.magnitude*high;
                 transform.position=start+step*high;
                 Vector3 surface=transform.position;surface.y=WaterLevel(surface);
-                NavalWaterSplash.Create(transform.parent,surface,ocean);
+                if(!InFloodedHold(world,transform.position))NavalWaterSplash.Create(transform.parent,surface,ocean);
                 submerged=true;velocity*=NavalProjectileWaterMath.EntrySpeedScale;
-                if(projectilePower>1.05f)Debug.Log("[NavalPrototype] Projectile entered water: power="+projectilePower.ToString("F2")+" speed="+velocity.magnitude.ToString("F1")+" limit="+NavalProjectileWaterMath.TravelLimit(projectilePower).ToString("F1"));
+                if(projectilePower>1.05f)Debug.Log("[NavalPrototype] Projectile entered water: power="+projectilePower.ToString("F2")+" speed="+velocity.magnitude.ToString("F1")+" limit="+NavalProjectileWaterMath.TravelLimit(projectilePower).ToString("F1")+" id="+attackId+" armed="+(armedHull!=null));
                 remaining-=dt*high;
                 continue;
             }
-            float underwaterLimit=NavalProjectileWaterMath.TravelLimit(projectilePower);
-            if(submerged)step=Vector3.ClampMagnitude(step,underwaterLimit-underwaterTravel);
+            float underwaterLimit=0f;
+            if(submerged)
+            {
+                underwaterLimit=NavalProjectileWaterMath.TravelLimitAfterPerforation(projectilePower,seaTravelAtHullEntry,
+                    InWetEntryHull(start));
+                step=Vector3.ClampMagnitude(step,Mathf.Max(0f,underwaterLimit-underwaterTravel));
+            }
             if(HitSolid(step))return;
             transform.position+=step;travelled+=step.magnitude;clearance=nextClearance;
             if(armedHull!=null)
@@ -595,12 +621,25 @@ public class NavalCannonball : MonoBehaviour
             if(submerged)
             {
                 underwaterTravel+=step.magnitude;
+                // A plate can be perforated on the last segment of the open-sea budget.
+                // Recheck the new hull allowance before discarding the shell at the entry.
+                if(seaTravelAtHullEntry>0f&&underwaterTravel>=underwaterLimit-.001f&&InWetEntryHull(transform.position))
+                    underwaterLimit=NavalProjectileWaterMath.TravelLimitAfterPerforation(projectilePower,seaTravelAtHullEntry,true);
                 if(underwaterTravel>=underwaterLimit-0.001f||velocity.magnitude<0.6f)
                 {
-                    if(projectilePower>1.05f)Debug.Log("[NavalPrototype] Underwater projectile spent: power="+projectilePower.ToString("F2")+" distance="+underwaterTravel.ToString("F2")+" reason="+(underwaterTravel>=underwaterLimit-0.001f?"range":"drag"));
+                    if(projectilePower>1.05f)Debug.Log("[NavalPrototype] Underwater projectile spent: power="+projectilePower.ToString("F2")+" distance="+underwaterTravel.ToString("F2")+" reason="+(underwaterTravel>=underwaterLimit-0.001f?"range":"drag")+" id="+attackId+" armed="+(armedHull!=null));
                     // An armed shell stops in water but retains its two-second
                     // fuze. Water range is never a detonation distance.
-                    if(armedHull!=null){velocity=Vector3.zero;waterStopped=true;}else Destroy(gameObject);
+                    if(armedHull!=null)
+                    {
+                        velocity=Vector3.zero;waterStopped=true;
+                        if(InFloodedHold(world,transform.position))
+                        {
+                            restingHold=armedHull.Root;
+                            restingHoldPoint=restingHold.InverseTransformPoint(transform.position);
+                        }
+                    }
+                    else Destroy(gameObject);
                     return;
                 }
             }
@@ -615,6 +654,21 @@ public class NavalCannonball : MonoBehaviour
         return world!=null?world.WaterLevelAt(point):ocean.Height(point.x,point.z);
     }
     private float WaterClearance(Vector3 point){return point.y-WaterLevel(point);}
+    private bool InFloodedHold(NavalTestWorld world,Vector3 point)
+    {
+        float level;
+        return world!=null&&world.TryInternalWater(armedHull??wetEntryHull,point,out level,true)&&point.y<=level;
+    }
+    private bool InWetEntryHull(Vector3 point)
+    {
+        if(wetEntryHull==null||wetEntryHull.Root==null)return false;
+        Vector3 local=wetEntryHull.Root.InverseTransformPoint(point);
+        float margin=.35f/wetEntryHull.WorldScale;
+        return Mathf.Abs(local.z)<=wetEntryHull.Definition.HullHalfLength+margin&&
+            Mathf.Abs(local.x)<=wetEntryHull.Definition.HullHalfWidth(local.z)+margin&&
+            local.y>=wetEntryHull.Floor-(wetEntryHull.Definition.Destroyer?1.6f/wetEntryHull.WorldScale:margin)-margin&&
+            local.y<=wetEntryHull.Definition.RimAt(local.z)+margin;
+    }
     private static RaycastHit[] impactHits=new RaycastHit[256];
     private sealed class ImpactOrder:System.Collections.Generic.IComparer<RaycastHit>
     {public int Compare(RaycastHit a,RaycastHit b){return a.distance.CompareTo(b.distance);}}
@@ -647,7 +701,7 @@ public class NavalCannonball : MonoBehaviour
             if (hitRobot != null && (hitRobot == attacker || (!hostile && hitRobot == owner))) continue;
             // A projectile never damages its own firing platform. The old
             // short grace period let a trained heavy gun clip the tapered bow.
-            if (hit.collider.transform.IsChildOf(boat)) continue;
+            if (boat!=null&&hit.collider.transform.IsChildOf(boat)) continue;
             Vector3 sweepCentre=transform.position+step.normalized*Mathf.Max(0f,hit.distance);
             Vector3 surfacePoint=hit.collider.ClosestPoint(sweepCentre);
             NavalHullVoxel voxel = NavalVoxelHit.Resolve(hit.collider,hitPoint,surfacePoint);
@@ -663,7 +717,7 @@ public class NavalCannonball : MonoBehaviour
             if(!convoyHitRecorded&&voxel!=null&&voxel.Owner!=null&&voxel.Owner!=hull)
             {
                 convoyHitRecorded=true;
-                var mission=NavalTestWorld.Active;if(mission!=null)mission.RecordConvoyShot(boat,false,true);
+                var mission=NavalTestWorld.Active;if(mission!=null&&boat!=null)mission.RecordConvoyShot(boat,false,true);
             }
             if (voxel != null && voxel.Owner != null)
             {
@@ -679,22 +733,31 @@ public class NavalCannonball : MonoBehaviour
                 float impactCosine=Mathf.Abs(Vector3.Dot(-velocity.normalized,impactNormal));
                 float straightPower=NavalArmorMath.PenetrationPower(projectilePower,impactTravel)*(submerged?UnderwaterPowerScale:1f);
                 float armorPower=NavalArmorMath.AngledPower(straightPower,impactCosine)/(voxel.Armored&&voxel.Owner.Definition.CapitalShip?1.6f:1f);
-                if(submerged&&projectilePower>1.05f)Debug.Log("[NavalPrototype] Underwater projectile impact: target="+voxel.Owner.Root.name+" distance="+underwaterTravel.ToString("F2")+" retained="+armorPower.ToString("F2")+" armored="+voxel.Armored);
-                if(projectilePower>2f||voxel.Owner==hull)Debug.Log("[NavalPrototype] Heavy projectile impact: source="+hull.Root.name+" target="+voxel.Owner.Root.name+" self="+(voxel.Owner==hull)+" travel="+impactTravel.ToString("F1")+" power="+projectilePower.ToString("F1")+" point="+voxel.Owner.Root.InverseTransformPoint(damagePoint));
+                if(submerged&&projectilePower>1.05f)Debug.Log("[NavalPrototype] Underwater projectile impact: target="+voxel.Owner.Root.name+" distance="+(underwaterTravel+hit.distance).ToString("F2")+" retained="+armorPower.ToString("F2")+" armored="+voxel.Armored+" id="+attackId+" bottom_layer="+voxel.BottomLayer);
+                if(projectilePower>2f||voxel.Owner==hull)Debug.Log("[NavalPrototype] Heavy projectile impact: source="+(boat!=null?boat.name:"removed")+" target="+voxel.Owner.Root.name+" self="+(voxel.Owner==hull)+" travel="+impactTravel.ToString("F1")+" power="+projectilePower.ToString("F1")+" point="+voxel.Owner.Root.InverseTransformPoint(damagePoint)+" id="+attackId);
                 float baseRadius=1.2f;
                 NavalPenetrationMaterial penetrationMaterial=NavalArmorMath.Material(voxel.Armored,voxel.Metallic,voxel.RepairableEquipment);
-                bool mainBatteryHit=voxel.RepairMechanism!=null&&voxel.RepairMechanism.IsMainBattery;
-                armorPower=NavalArmorMath.MechanismArmorPower(armorPower,mainBatteryHit);
-                if(mainBatteryHit)Debug.Log("[NavalPrototype] Main battery direct hit: ship="+voxel.Owner.Root.name+" retained="+armorPower.ToString("F2")+" wear="+voxel.CannonWear.ToString("F2"));
                 bool ricochet=NavalArmorMath.Ricochets(voxel.Armored,impactCosine,armorPower);
-                float appliedArmorPower=ricochet?NavalArmorMath.RicochetWear(armorPower):armorPower;
+                float appliedArmorPower=ricochet?NavalArmorMath.RicochetWear(armorPower,voxel.CannonWear):armorPower;
                 float residual=NavalArmorMath.ResidualAfterWear(armorPower,voxel.CannonWear,penetrationMaterial);
                 bool perforates=voxel.Armored?NavalArmorMath.Penetrates(voxel.CannonWear,appliedArmorPower):residual>.05f;
+                bool outerShell=voxel.BottomLayer==NavalBottomLayer.Outer||
+                    voxel.BottomLayer!=NavalBottomLayer.Inner&&voxel.HydraulicShell&&!voxel.InternalBarrier;
+                if(submerged&&internalArmorPiercingBurst&&projectilePower>2f&&wetEntryHull==null&&outerShell&&perforates&&!ricochet)
+                {
+                    wetEntryHull=voxel.Owner;
+                    seaTravelAtHullEntry=underwaterTravel+Mathf.Max(0f,hit.distance);
+                    Debug.Log("[NavalPrototype] Heavy AP underwater hull entry: target="+voxel.Owner.Root.name+
+                        " sea_travel_m="+seaTravelAtHullEntry.ToString("F2")+" id="+attackId);
+                }
+                if(voxel.RepairMechanism!=null&&voxel.RepairMechanism.IsMainBattery)
+                    Debug.Log("[NavalPrototype] Main battery direct hit: ship="+voxel.Owner.Root.name+" retained="+armorPower.ToString("F2")+
+                        " wear="+voxel.CannonWear.ToString("F2")+" perforates="+perforates+" ricochet="+ricochet+" id="+attackId);
                 bool narrowApContact=internalArmorPiercingBurst&&voxel.Owner.Definition.Destroyer&&voxel.HydraulicShell&&!voxel.InternalBarrier;
                 if(armedHull!=null)
                 {
                     float encounter=NavalArmorMath.InternalEncounterDistance(sweepArmedTravelled,hit.distance,armedStepOffset);
-                    if(voxel.Owner==armedHull&&NavalArmorMath.IsEntryPlateSeam(encounter,voxel.HydraulicShell,voxel.InternalBarrier))
+                    if(voxel.Owner==armedHull&&armedAtOuterShell&&NavalArmorMath.IsEntryPlateSeam(encounter,outerShell,voxel.InternalBarrier))
                     {
                         // The projectile sphere overlaps a neighbouring voxel
                         // of the already perforated outer plate. Do not turn
@@ -715,14 +778,14 @@ public class NavalCannonball : MonoBehaviour
                 var fuseMaterial=NavalShellFuse.ContactMaterial(voxel.Armored,voxel.Metallic,voxel.RepairableEquipment);
                 bool separateMetal=firstMetalContact&&(voxel.Owner!=firstMetalHull||NavalShellFuse.SeparateMetal(
                     Mathf.Abs(Vector3.Dot(hitPoint-firstMetalPoint,firstMetalNormal)),impactTravel-firstMetalTravel,
-                    firstMetalShell&&voxel.HydraulicShell&&!voxel.InternalBarrier));
+                    firstMetalShell&&outerShell,Mathf.Abs(Vector3.Dot(impactNormal,firstMetalNormal))<.65f));
                 bool armHere=NavalShellFuse.Arms(projectilePower>2f,fuseMaterial,residual,separateMetal);
                 // Unarmed AP crosses wood and the first light metal obstacle.
                 if(internalArmorPiercingBurst&&armedHull==null&&perforates&&!ricochet&&!armHere)
                 {
                     if(fuseMaterial!=NavalPenetrationMaterial.Wood&&!firstMetalContact){
                         firstMetalContact=true;firstMetalHull=voxel.Owner;firstMetalPoint=hitPoint;firstMetalNormal=impactNormal;
-                        firstMetalTravel=impactTravel;firstMetalShell=voxel.HydraulicShell&&!voxel.InternalBarrier;
+                        firstMetalTravel=impactTravel;firstMetalShell=outerShell;
                     }
                     voxel.Owner.Damage(voxel.Owner.Root.InverseTransformPoint(damagePoint),narrowApContact?0f:baseRadius*.65f,true,voxel,projectilePower*.45f,appliedArmorPower);
                     penetratedCells.Add(voxel);
@@ -733,10 +796,11 @@ public class NavalCannonball : MonoBehaviour
                 {
                     voxel.Owner.Damage(voxel.Owner.Root.InverseTransformPoint(damagePoint),narrowApContact?0f:baseRadius*.65f,true,voxel,projectilePower*.45f,appliedArmorPower);
                     armedHull=voxel.Owner;armedResidual=residual;armedTravelled=0f;armedStepOffset=Mathf.Max(0f,hit.distance);
+                    armedAtOuterShell=outerShell;
                     sweepArmedTravelled=0f;
                     armedDetonateAt=Time.time+NavalShellFuse.Seconds;penetratedCells.Add(voxel);
                     velocity*=NavalArmorMath.ExitVelocityFactor(armorPower,residual,penetrationMaterial);
-                    Debug.Log("[NavalPrototype] Heavy AP fuse armed: target="+voxel.Owner.Root.name+" caliberPower="+projectilePower.ToString("F2")+" travel="+impactTravel.ToString("F1")+" material="+penetrationMaterial+" retained="+armorPower.ToString("F2")+" resistance="+NavalArmorMath.Resistance(penetrationMaterial).ToString("F2")+" residual="+residual.ToString("F2")+" fuseSeconds="+NavalShellFuse.Seconds.ToString("F2"));
+                    Debug.Log("[NavalPrototype] Heavy AP fuse armed: target="+voxel.Owner.Root.name+" caliberPower="+projectilePower.ToString("F2")+" travel="+impactTravel.ToString("F1")+" material="+penetrationMaterial+" retained="+armorPower.ToString("F2")+" resistance="+NavalArmorMath.Resistance(penetrationMaterial).ToString("F2")+" residual="+residual.ToString("F2")+" fuseSeconds="+NavalShellFuse.Seconds.ToString("F2")+" id="+attackId);
                     Vector3 entryNormal=hit.normal.sqrMagnitude>.01f?hit.normal:-velocity.normalized;
                     Burst(hitPoint,metalImpact,entryNormal);
                     // Continue through the already sorted hits from this same
@@ -761,11 +825,24 @@ public class NavalCannonball : MonoBehaviour
             {
                 BaseBodyPart part = hit.collider.GetComponentInParent<BaseBodyPart>();
                 if(part==null&&hitRobot!=null)continue;
+                bool passesThrough=NavalCannonImpactMath.PassesThroughCrew(internalArmorPiercingBurst,part!=null);
                 Character target = part != null ? part.GetOwner() : null;
                 if (attacker != null && part != null && target != null && target != attacker && target.IsAlive() &&
                     NavalBattleMath.CanDamageCrew(hostile,target.IsPlayerTeam,target.IsNeutral) && !target.IsImmuneToDamage() && part.CanBeDamaged)
-                    part.TryStabVolume(transform.position, hitPoint + step.normalized * 0.3f*RadiusScale, attackId, ImpactStrength, attacker, FireType.None, false, DamageSourceType.None,false);
+                {
+                    if(passesThrough&&penetratedBodyParts!=null&&penetratedBodyParts.Contains(part))continue;
+                    bool damaged=part.TryStabVolume(transform.position,hitPoint+step.normalized*.3f*RadiusScale,attackId,
+                        ImpactStrength,attacker,FireType.None,false,DamageSourceType.None,false);
+                    if(passesThrough&&damaged)
+                    {
+                        if(penetratedBodyParts==null)penetratedBodyParts=new System.Collections.Generic.HashSet<BaseBodyPart>();
+                        penetratedBodyParts.Add(part);
+                        Debug.Log("[NavalPrototype] Heavy AP passed through crew: id="+attackId+" source="+(boat!=null?boat.name:"removed")+
+                            " crew="+target.name+" body_part="+part.name+" armed="+(armedHull!=null));
+                    }
+                }
                 else if (hit.collider.isTrigger) continue;
+                if(passesThrough)continue;
             }
             if(armedHull!=null){armedTravelled=NavalArmorMath.InternalEncounterDistance(armedTravelled,hit.distance,armedStepOffset);DetonateArmed(hitPoint,"obstruction");return true;}
             Vector3 normal=hit.normal.sqrMagnitude>.01f?hit.normal:-velocity.normalized;
@@ -779,9 +856,10 @@ public class NavalCannonball : MonoBehaviour
         int count;while(true){count=Physics.OverlapSphereNonAlloc(point,radius,impactBodies,~0,QueryTriggerInteraction.Collide);
             if(count<impactBodies.Length)return count;System.Array.Resize(ref impactBodies,impactBodies.Length*2);}
     }
-    private void Burst(Vector3 point,bool metal,Vector3 normal)
+    private void Burst(Vector3 point,bool metal,Vector3 normal,bool underwaterDetonation=false)
     {
-        NavalAudio.Play(metal ? NavalSound.ArmorImpact : NavalSound.HullImpact, point);
+        NavalSound sound=metal?NavalSound.ArmorImpact:NavalSound.HullImpact;
+        NavalAudio.Play(underwaterDetonation?NavalSound.Bomb:sound,point);
         // The projectile also damages native robot body voxels near its impact,
         // including sailors struck beside a deck or cannon. A stable attack ID
         // prevents a body part receiving duplicate hits from several colliders.
@@ -800,7 +878,7 @@ public class NavalCannonball : MonoBehaviour
                     Debug.Log("[NavalPrototype] Cannon impact damaged robot body: "+target.name);
             }
         }
-        if(submerged)return;
+        if(submerged||underwaterDetonation)return;
         if(metal)
         {
             Vector3 reflected=Vector3.Reflect(velocity.normalized,normal.normalized);
@@ -830,31 +908,45 @@ public class NavalCannonball : MonoBehaviour
         for(int i=0;i<14;i++)NavalShotPuff.Create(transform.parent,point+Random.insideUnitSphere*.06f,
             velocity.normalized*Random.Range(.4f,2.0f)+Random.insideUnitSphere*3.0f,metalSpark,Random.Range(.16f,.34f),Random.Range(.025f,.065f));
     }
-    private void InternalDetonation(Vector3 point)
+    private void DetonationEffects(Vector3 point,bool underwater)
     {
-        Burst(point,false,-velocity.normalized);
-        for(int i=0;i<28;i++)NavalShotPuff.Create(transform.parent,point+Random.insideUnitSphere*.12f,
+        Burst(point,false,-velocity.normalized,underwater);
+        for(int i=0;i<(underwater?14:28);i++)NavalShotPuff.Create(transform.parent,point+Random.insideUnitSphere*.12f,
             Random.insideUnitSphere*2.8f+Vector3.up*Random.Range(.4f,2.4f),splash,Random.Range(1.0f,2.1f),Random.Range(.16f,.34f));
+        if(underwater)return;
         for(int i=0;i<12;i++)NavalShotPuff.Create(transform.parent,point+Random.insideUnitSphere*.08f,
             Random.insideUnitSphere*4.2f,metalSpark,Random.Range(.18f,.42f),Random.Range(.04f,.09f));
     }
     private void DetonateArmed(Vector3 point,string cause)
     {
-        if(armedHull!=null)
+        float level=WaterLevel(point);
+        bool floodedHold=InFloodedHold(NavalTestWorld.Active,point);
+        bool underwater=floodedHold||point.y<=level;
+        bool openWater=underwater&&!floodedHold;
+        float burstPower=NavalArmorMath.InternalBlastPower(projectilePower,armedResidual);
+        float radiusMetres=NavalArmorMath.InternalBlastWorldRadius(projectilePower,armedResidual,internalBurstRadius);
+        int removed=0,fragments=0,fires=0;
+        Transform targetRoot=armedHull.Root;
+        if(targetRoot!=null&&!armedHull.SimulationRetired)
         {
-            float burstPower=NavalArmorMath.InternalBlastPower(projectilePower,armedResidual);
-            float radiusMetres=NavalArmorMath.InternalBlastWorldRadius(projectilePower,armedResidual,internalBurstRadius);
-            float radius=radiusMetres/armedHull.WorldScale;
-            Vector3 local=armedHull.Root.InverseTransformPoint(point);
-            // A delayed AP burst loads the surrounding armour from the inside,
-            // just like a magazine explosion.  Distance falloff in Hull.Damage
-            // keeps the wear local and prevents the whole belt failing at once.
-            int removed=armedHull.Damage(local,radiusMetres,true,null,burstPower,armedResidual,true);
-            int fragments=armedHull.InternalSpall(local,radius*.90f,burstPower);
-            int fires=armedHull.Fire!=null?armedHull.Fire.InternalBurst(local,radius,projectilePower,armedResidual):0;
-            Debug.Log("[NavalPrototype] Heavy AP internal burst: target="+armedHull.Root.name+" cause="+cause+" internalTravel="+armedTravelled.ToString("F2")+" residual="+armedResidual.ToString("F2")+" blast="+burstPower.ToString("F2")+" world_radius_m="+radiusMetres.ToString("F2")+" removed="+removed+" fragments="+fragments+" fires="+fires+" point="+local);
+            Vector3 local=targetRoot.InverseTransformPoint(point);
+            removed=armedHull.Damage(local,radiusMetres,true,null,burstPower,armedResidual,true);
+            if(!openWater)
+            {
+                float radius=radiusMetres/armedHull.WorldScale;
+                fragments=armedHull.InternalSpall(local,radius*.90f,burstPower);
+                fires=armedHull.Fire!=null?armedHull.Fire.InternalBurst(local,radius,projectilePower,armedResidual):0;
+            }
         }
-        InternalDetonation(point);Destroy(gameObject);
+        string medium=floodedHold?"flooded_hold":openWater?"open_water":"air";
+        Debug.Log("[NavalPrototype] Heavy AP "+(openWater?"water burst":"internal burst")+": target="+(targetRoot!=null?targetRoot.name:"removed")+
+            " cause="+cause+" internalTravel="+armedTravelled.ToString("F2")+" residual="+armedResidual.ToString("F2")+
+            " blast="+burstPower.ToString("F2")+" world_radius_m="+radiusMetres.ToString("F2")+" removed="+removed+
+            " fragments="+fragments+" fires="+fires+" point="+(targetRoot!=null?targetRoot.InverseTransformPoint(point):point)+
+            " id="+attackId+" medium="+medium+" stopped_in_water="+waterStopped+" world_point="+point);
+        if(openWater&&level-point.y<=radiusMetres)
+            NavalWaterSplash.Create(transform.parent,new Vector3(point.x,level,point.z),ocean);
+        DetonationEffects(point,underwater);Destroy(gameObject);
     }
     private void OnDestroy(){Active.Remove(this);}
 }

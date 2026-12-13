@@ -5,10 +5,12 @@ internal static class NavalBismarckDirectorDeck
 {
     public const float Z=-5.70f, HalfWidth=.75f, HalfDepth=.59f, DoorHalf=.33f;
     public const float Rise=3.2f, RoofHeight=3.75f, StairWidth=2.6f, Run=7.8f;
+    internal const float RoofWidth=2f*HalfWidth+.13f,RoofDepth=2f*HalfDepth+.20f,RoofThickness=.06f;
     public const int Steps=24;
     private static float CrestZ(NavalShipDefinition ship){return Z-HalfDepth-.30f;}
     private static float FootZ(NavalShipDefinition ship){return CrestZ(ship)-Run/ship.Scale;}
     public static float Floor(NavalShipDefinition ship){return ship.WeatherDeck+Rise/ship.Scale;}
+    internal static float RoofTop(NavalShipDefinition ship){return Floor(ship)+RoofHeight/ship.Scale+RoofThickness*.5f;}
     public static NavalWalkPoint Post(NavalShipDefinition ship){return new NavalWalkPoint(0f,Floor(ship),Z-.31f);}
 
     public static NavalWalkPoint Tread(NavalShipDefinition ship,int index)

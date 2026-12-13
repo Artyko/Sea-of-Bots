@@ -8,7 +8,7 @@ public sealed partial class NavalSteamPlant {
  private void BuildOilValves(Material metal){for(int i=0;i<3;i++){Vector3 p=ValvePost(i)+new Vector3(.9f,1.3f,0)/hull.WorldScale;OilBox(oilValveCells[i],p,new Vector3(.35f,.35f,.35f),metal);new NavalRepairableMechanism(hull,oilValveCells[i],false,false,"Запорный клапан "+(i+1));}}
  private void Update(){
   nearestOilValve=-1;if(oilStates==null)return;var world=NavalTestWorld.Active;
-  if(world==null||!world.SimulationActive||world.Spectating||world.PlayerHull!=hull)return;
+  if(world==null||!world.SimulationActive||world.PhotoModeActive||world.Spectating||world.PlayerHull!=hull)return;
   float best=2f;for(int i=0;i<3;i++){float distance=Vector3.Distance(world.PlayerFootPoint,hull.Root.TransformPoint(ValvePost(i)));if(distance<best&&Integrity(oilValveCells[i])>.95f){best=distance;nearestOilValve=i;}}
   if(nearestOilValve>=0&&Input.GetKeyDown(KeyCode.V)){isolation.Toggle(nearestOilValve);Debug.Log("[NavalPrototype] Steam valve: ship="+hull.Root.name+" branch="+nearestOilValve+" closed="+isolation.Closed(nearestOilValve));}
  }

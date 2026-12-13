@@ -200,6 +200,7 @@ public partial class NavalStations
         // Split glacis leaves a narrow central embrasure for the elevating tube.
         for(int side=-1;side<=1;side+=2)
             ArmoredDecoration(mainTurret,armor,new Vector3(side*.39f,-.06f,.46f),new Vector3(.48f,.90f,.12f),true);
+        var functionalCells=hull.Voxels.GetRange(first,hull.Voxels.Count-first);
         // Two low seats and backrests are visual fittings, not route-blocking solids.
         for(int side=-1;side<=1;side+=2)
         {
@@ -207,10 +208,10 @@ public partial class NavalStations
             hull.AddDecorationBox(mainTurret,armor,new Vector3(side*NavalMainBatteryMath.CrewX,-.25f,-.40f),new Vector3(.28f,.30f,.07f),false);
         }
         mainBarrel=new GameObject("Main caliber barrel").transform;mainBarrel.SetParent(mainTurret,false);mainBarrel.localPosition=new Vector3(0,NavalMainBatteryMath.TrunnionOffset,.16f);
-        CalibratedTube(mainBarrel,armor,accent,NavalGunDimensions.IroncladMainCalibre,hull.WorldScale);
+        CalibratedTube(mainBarrel,armor,accent,NavalGunDimensions.IroncladMainCalibre,hull.WorldScale,functionalCells:functionalCells);
         List<NavalHullVoxel> members=new List<NavalHullVoxel>();
         for(int i=first;i<hull.Voxels.Count;i++){var cell=hull.Voxels[i];cell.Metallic=true;cell.Flammable=false;cell.Armored=true;members.Add(cell);}
-        mainBatteryMechanism=new NavalRepairableMechanism(hull,members,false,true,"Орудие главного калибра",false,true);
+        mainBatteryMechanism=new NavalRepairableMechanism(hull,members,false,true,"Орудие главного калибра",false,true,functionalMembers:functionalCells);
         mainBatteryMechanism.RepairPoint=new Vector3(0,hull.Definition.WeatherDeck,3.42f);
         // The heavy mounting sits on an iron working apron. Retain the deck
         // cells for support and damage, but never let their old wood material

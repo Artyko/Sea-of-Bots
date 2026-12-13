@@ -3,6 +3,14 @@ class AirRaidChecks
 {
     static void Main()
     {
+        float lightTravel=NavalAirRaidMath.BombWaterTravel(50),heavyTravel=NavalAirRaidMath.BombWaterTravel(500);
+        float heavyEntry=NavalAirRaidMath.BombWaterPenetration(500,0f);
+        if(lightTravel<=0f||heavyTravel<=lightTravel||heavyEntry>=1f||
+            NavalAirRaidMath.BombWaterPenetration(500,4f)>=heavyEntry||
+            NavalAirRaidMath.BombWaterPenetration(500,4f)<=NavalAirRaidMath.BombWaterPenetration(50,4f)||
+            NavalAirRaidMath.BombWaterDrag(500,.25f)<=NavalAirRaidMath.BombWaterDrag(50,.25f)||
+            NavalAirRaidMath.BombWaterDrag(500,.25f)>=1f)
+            throw new Exception("Bombs retain underwater motion and progressively lose penetration, with greater carry for heavier bombs");
         if(NavalAirRaidMath.SupportDelay(0)!=60f||NavalAirRaidMath.SupportDelay(1)!=240f||NavalAirRaidMath.SupportDelay(.5f)!=150f)throw new Exception("Hidden random support interval");
         for(int wave=1;wave<=3;wave++)if((NavalAirRaidMath.Approach(wave,true)-NavalAirRaidMath.Approach(1,true)).sqrMagnitude>.0001f)throw new Exception("Support bearing must remain fixed");
         if(NavalAirRaidMath.SupportDelay(1)>NavalAirRaidMath.SupportDeadline||NavalAirRaidMath.SupportDeadline!=600f)throw new Exception("Ten-minute deadline");

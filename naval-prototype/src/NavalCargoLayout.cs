@@ -15,6 +15,9 @@
  public static int Units(NavalShipDefinition ship,int kind,int rack){return System.Math.Min(2,OriginalBoxes(ship,kind)-rack*2);}
  public static NavalWalkPoint Position(NavalShipDefinition ship,int n){
   if(ship.Bismarck){
+   // Keep repairs supplied at both ends without using the weather deck.
+   if(n==6)return new NavalWalkPoint(.87f,ship.HoldFloor,-80f/ship.Scale);
+   if(n==7)return new NavalWalkPoint(.87f,ship.MaintenanceFloor(1),107f/ship.Scale);
    float[] sectors={-74f,54f,-56f,100f};
    return new NavalWalkPoint(n/2%2==0?-.87f:.87f,ship.MaintenanceFloor(n%2),sectors[n/4]/ship.Scale);
   }

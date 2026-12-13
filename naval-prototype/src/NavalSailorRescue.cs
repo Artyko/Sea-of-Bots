@@ -133,7 +133,7 @@ public partial class NavalSailorRescue : MonoBehaviour
         {
             if(ladder==null||ladder.Hull.Sunk)continue;
             var world=NavalTestWorld.Active;
-            if(world!=null&&world.ConvoyMission)
+            if(world!=null&&world.FleetBattle)
             {
                 var controls=NavalStations.ForShip(ladder.Hull.Root);
                 if(controls==null||controls.HostileToPlayer==robot.IsPlayerTeam)continue;

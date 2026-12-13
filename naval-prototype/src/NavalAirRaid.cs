@@ -24,7 +24,14 @@ public static class NavalAirRaidMath
     }
     internal static float BombSize(int massKg){return Mathf.Pow(massKg/50f,1f/3f);}
     internal static float BombBore(float blastRadius){return Mathf.Clamp(blastRadius*.25f,.40f,1.10f);}
+    internal static float BombWaterTravel(int massKg){return 5f*BombSize(massKg);}
+    internal static float BombWaterDrag(int massKg,float seconds)
+    {return NavalProjectileWaterMath.Damping(seconds/BombSize(massKg),2f);}
+    internal static float BombWaterPenetration(int massKg,float metres)
+    {return .72f*NavalProjectileWaterMath.Damping(Mathf.Max(0f,metres)/(8f*BombSize(massKg)),2f);}
     public const int Waves=3;
+    internal static int WavesToLaunch(bool bismarckTrial,int launched,int total)
+    {return System.Math.Max(0,System.Math.Min(total-launched,bismarckTrial?NavalTestWorld.BismarckTrialWavesPerAttack:1));}
     public static int SupportWaveCount(int choice){return choice<=0?0:System.Math.Min(6,choice+1);}
     public static int AircraftInWave(int wave,int total){return wave<0||wave>=total?0:wave==0?5:6;}
     public const int BombsPerAircraft=4;
@@ -43,7 +50,7 @@ public partial class NavalTestWorld
     private void StartAirRaid()
     {
         AirRaid=gameObject.AddComponent<NavalAirRaid>();
-        AirRaid.Initialize(this,hull,ocean,Random.Range(2,7));
+        AirRaid.Initialize(this,hull,ocean,BismarckTrial?BismarckTrialWaves:Random.Range(2,7));
     }
 }
 
@@ -75,7 +82,8 @@ public sealed partial class NavalAirRaid : MonoBehaviour
         public readonly List<PlaneEngine> Engines = new List<PlaneEngine>(4);
         public NavalHull Target;
         public Vector3 Course,Exit;
-        public int Pair,Wing;public Vector3 AttackForward;
+        public int Wave,Pair,Wing;public Vector3 AttackForward;
+        public bool SamePair(Aircraft other){return Wave==other.Wave&&Pair==other.Pair;}
         public float Age,DiveAt,ReleaseAt;
         public List<PlanePart> Parts;
         public List<int>[] Links;public int Anchor;
@@ -103,6 +111,7 @@ public sealed partial class NavalAirRaid : MonoBehaviour
     private struct BombContact
     {
         public NavalHull Ship;
+        public Transform TurretRoof;
         public Vector3 Point,Normal;
         public float Travel;
         public bool OuterShell;
@@ -112,8 +121,8 @@ public sealed partial class NavalAirRaid : MonoBehaviour
         public Transform Body;
         public Vector3 Position,Velocity;
         public NavalBombProfile Profile;
-        public float Age,Travel;
-        public bool HitShip,InFloodWater,StoppedInWater;
+        public float Age,Travel,WaterTravel;
+        public bool HitShip,InWater,HasEnteredWater,StoppedInWater;
         public NavalHull LastShip;
         public NavalAirBombFuse Fuse;
         public BombContact FirstMetal,ArmingContact;
@@ -135,16 +144,18 @@ public sealed partial class NavalAirRaid : MonoBehaviour
     private Collider[] aircraftContacts=new Collider[32];
     private int plannedWaves=NavalAirRaidMath.Waves;
     private int usedWaveTypes;
-    private NavalAircraftType currentWaveType;
     private NavalTestWorld world;
     private NavalHull flagship;
     private NavalWater ocean;
     private Material canvas,frame,metal,red,splash,marking,flash,smoke,sparkCore;
+    private Mesh highExplosiveBombMesh,armorPiercingBombMesh;
+    private Material bombOlive,bombBand;
+    private Material[] highExplosiveBombMaterials,armorPiercingBombMaterials;
     private Transform nativeSpark,nativeBullet;
     private const float AARange=540f;
     private const float BulletSpeed=560f;
     private float pause=30f;
-    private int wave,downed,dropped,impacts,shots,hits;
+    private int wave,firstWaveInAttack,downed,dropped,impacts,shots,hits;
     private bool finished,won;
     private string summary;
 
@@ -154,8 +165,8 @@ public sealed partial class NavalAirRaid : MonoBehaviour
     public void Initialize(NavalTestWorld owner,NavalHull lead,NavalWater water,int waveCount=3)
     {
         world=owner;flagship=lead;ocean=water;
-        plannedWaves=Mathf.Clamp(waveCount,2,6);
-        foreach(var ship in owner.ConvoyHulls())if(!owner.ConvoyAirSupport||!ship.Definition.Destroyer)ships.Add(ship);
+        plannedWaves=Mathf.Clamp(waveCount,2,owner.BismarckTrial?NavalTestWorld.BismarckTrialWaves:6);
+        foreach(var ship in owner.ConvoyHulls())if(owner.DefendsAgainstRaid(ship))ships.Add(ship);
         if(owner.ConvoyAirSupport)pause=0f;
         canvas=Paint(new Color(.57f,.51f,.32f));frame=Paint(new Color(.26f,.14f,.08f));
         metal=Paint(new Color(.16f,.19f,.18f));
@@ -189,13 +200,14 @@ public sealed partial class NavalAirRaid : MonoBehaviour
     private void SpawnWave()
     {
         int nextUsedTypes;
-        currentWaveType=NavalAviationLoadouts.PickWave(usedWaveTypes,
+        NavalAircraftType waveType=NavalAviationLoadouts.PickWave(usedWaveTypes,
             Random.Range(0,NavalAviationLoadouts.AvailableWaveTypes(usedWaveTypes)),out nextUsedTypes);
         usedWaveTypes=nextUsedTypes;
-        int count=NavalAviationLoadouts.WaveSize(currentWaveType,wave++,plannedWaves);
-        var flight=NavalAviationLoadouts.Aircraft(currentWaveType);
+        int count=NavalAviationLoadouts.WaveSize(waveType,wave,plannedWaves);
+        wave++;
+        var flight=NavalAviationLoadouts.Aircraft(waveType);
         int armorPiercing=0;
-        bool bomberWave=currentWaveType==NavalAircraftType.Bomber;
+        bool bomberWave=waveType==NavalAircraftType.Bomber;
         int firstBomberPayload=-1;
         Vector3 from=NavalAirRaidMath.Approach(wave,world.ConvoyAirSupport);
         Vector3 side=Vector3.Cross(Vector3.up,from);
@@ -203,7 +215,7 @@ public sealed partial class NavalAirRaid : MonoBehaviour
         var pairTargets=new NavalHull[(count+1)/2];
         for(int i=0;i<count;i++)
         {
-            if(i%2==0)pairTargets[i/2]=PickTarget(i/2);
+            if(i%2==0)pairTargets[i/2]=PickTarget(wave,i/2);
             Vector3 offset=NavalAirRaidMath.PairOffset(i);
             int bombKg=flight.BombKg,bombs=flight.BombCount;
             if(bomberWave)
@@ -215,16 +227,16 @@ public sealed partial class NavalAirRaid : MonoBehaviour
             }
             NavalBombType bombType=Random.value<.5f?NavalBombType.HighExplosive:NavalBombType.ArmorPiercing;
             if(bombType==NavalBombType.ArmorPiercing)armorPiercing++;
-            var body=new GameObject(currentWaveType+" "+wave+"-"+(i+1)).transform;
+            var body=new GameObject(waveType+" "+wave+"-"+(i+1)).transform;
             body.SetParent(transform,false);
             body.position=anchor+from*(3000f+offset.z)+side*offset.x+Vector3.up*(flight.ApproachHeight+15f+offset.y);
             body.rotation=Quaternion.LookRotation(-from);
             buildingRoot=body;buildingParts=new List<PlanePart>();
             var plane=new Aircraft
             {
-                Body=body, Type=currentWaveType, Flight=flight, Parts=buildingParts,
+                Body=body, Type=waveType, Flight=flight, Parts=buildingParts,
                 Loadout=NavalAviationLoadouts.Bomb(bombKg,bombType), Bombs=bombs,
-                Pair=i/2, Wing=i%2, AttackForward=-from, Course=-from,
+                Wave=wave, Pair=i/2, Wing=i%2, AttackForward=-from, Course=-from,
                 Target=pairTargets[i/2], DiveAt=6f+i*1.15f
             };
             if(plane.Type==NavalAircraftType.Biplane)BuildBiplane(plane);else BuildMonoplane(plane);
@@ -237,7 +249,7 @@ public sealed partial class NavalAirRaid : MonoBehaviour
                     " bomb_kg="+bombKg+" type="+bombType);
         }
         string payloadSummary=bomberWave?" payloads=per_aircraft":" bombs_each="+flight.BombCount+" bomb_kg="+flight.BombKg;
-        Debug.Log("[NavalPrototype] Air raid wave "+wave+"/"+plannedWaves+" type="+currentWaveType+
+        Debug.Log("[NavalPrototype] Air raid wave "+wave+"/"+plannedWaves+" type="+waveType+
             " aircraft="+count+" engines_each="+flight.Engines+payloadSummary+
             " HE_aircraft="+(count-armorPiercing)+" AP_aircraft="+armorPiercing+
             " attack="+flight.Attack.Style+" airframe_hp="+flight.Durability.HitPoints+" formation=paired echelon");
@@ -418,12 +430,12 @@ public sealed partial class NavalAirRaid : MonoBehaviour
         var debris=root.gameObject.AddComponent<NavalAircraftDebris>();
         debris.Initialize(plane.Crashing?plane.CrashVelocity:AircraftVelocity(plane),meshes,ocean);
     }
-    private NavalHull PickTarget(int index)
+    private NavalHull PickTarget(int waveNumber,int index)
     {
         if(index%3!=1&&!flagship.Sunk)return flagship;
         for(int i=0;i<ships.Count;i++)
         {
-            var ship=ships[(index+wave+i)%ships.Count];
+            var ship=ships[(index+waveNumber+i)%ships.Count];
             if(!ship.Sunk&&ship!=flagship)return ship;
         }
         return flagship.Sunk?null:flagship;
@@ -439,7 +451,8 @@ public sealed partial class NavalAirRaid : MonoBehaviour
         plane.Age+=dt;
         if(!plane.Leaving&&(plane.Age>85f||plane.Bombs==0))BeginExit(plane);
         if(!plane.Leaving&&!plane.ReleasingStick&&(plane.Target==null||plane.Target.Sunk)){
-            var target=PickTarget(plane.Pair);foreach(var mate in aircraft)if(mate.Pair==plane.Pair&&!mate.Leaving)mate.Target=target;
+            var target=PickTarget(plane.Wave,plane.Pair);
+            foreach(var mate in aircraft)if(plane.SamePair(mate)&&!mate.Leaving)mate.Target=target;
         }
         if(!plane.Leaving&&!plane.ReleasingStick&&plane.Target==null)BeginExit(plane);
         Vector3 pos=plane.Body.position,goal;
@@ -472,7 +485,7 @@ public sealed partial class NavalAirRaid : MonoBehaviour
             goal=new Vector3(aim.x,targetPos.y+goalAltitude,aim.z);
             if(onRun&&levelBombing)goal.y=pos.y;
             if(!onRun&&distance>500f){
-                Aircraft leader=null;foreach(var mate in aircraft)if(mate.Pair==plane.Pair&&mate.Wing==0&&!mate.Crashing&&!mate.Leaving){leader=mate;break;}
+                Aircraft leader=null;foreach(var mate in aircraft)if(plane.SamePair(mate)&&mate.Wing==0&&!mate.Crashing&&!mate.Leaving){leader=mate;break;}
                 if(plane.Wing==1&&leader!=null)goal=leader.Body.position-attackForward*85f+attackSide*28f+Vector3.up*4f;
                 else goal+=attackSide*((plane.Pair%2==0?-1:1)*plane.Pair*60f)*Mathf.Clamp01((distance-500f)/700f);
             }
@@ -506,7 +519,7 @@ public sealed partial class NavalAirRaid : MonoBehaviour
     }
     private Vector3 OffsetBombAim(Aircraft plane,Transform target,Vector3 deckCenter)
     {
-        Vector3 offset=NavalAirRaidMath.BombingOffset(plane.Target.Definition,wave,plane.Pair,plane.Wing);
+        Vector3 offset=NavalAirRaidMath.BombingOffset(plane.Target.Definition,plane.Wave,plane.Pair,plane.Wing);
         return deckCenter+target.right*offset.x+target.forward*offset.z;
     }
 
@@ -531,48 +544,121 @@ public sealed partial class NavalAirRaid : MonoBehaviour
         Vector3 horizontalDisplacement=Vector3.ProjectOnPlane(target-position,Vector3.up)+scatter;
         Vector3 velocity=Vector3.ClampMagnitude(horizontalDisplacement/Mathf.Max(.25f,time),75f);
         velocity.y=descent;
-        float size=NavalAirRaidMath.BombSize(plane.Loadout.MassKg);
-        Material paint=plane.Loadout.Type==NavalBombType.ArmorPiercing?metal:marking;
-        var visual=Part(transform,plane.Loadout.MassKg+" kg "+plane.Loadout.Type+" bomb",
-            Vector3.zero,new Vector3(.26f,.26f,1.1f)*size,paint);
+        var visual=CreateBombVisual(plane.Loadout);
         visual.SetPositionAndRotation(position,Quaternion.LookRotation(velocity));
         bombs.Add(new Bomb{Body=visual,Position=position,Velocity=velocity,Profile=plane.Loadout});
         plane.Bombs--;plane.BombsReleased++;dropped++;
-        Vector3 aimLocal=plane.Target!=null?NavalAirRaidMath.BombingOffset(plane.Target.Definition,wave,plane.Pair,plane.Wing):Vector3.zero;
+        Vector3 aimLocal=plane.Target!=null?NavalAirRaidMath.BombingOffset(plane.Target.Definition,plane.Wave,plane.Pair,plane.Wing):Vector3.zero;
         Debug.Log("[NavalPrototype] Bomb released: aircraft="+plane.Body.name+" attack="+attack.Style+
             " id="+visual.GetInstanceID()+" height="+altitude.ToString("F1")+" mass_kg="+plane.Loadout.MassKg+
             " type="+plane.Loadout.Type+" remaining="+plane.Bombs+" target="+(plane.Target!=null?plane.Target.Root.name:"none")+" aim_z_m="+aimLocal.z.ToString("F1"));
     }
+
+    private Transform CreateBombVisual(NavalBombProfile profile)
+    {
+        if(bombOlive==null)
+        {
+            bombOlive=Paint(new Color(.29f,.33f,.21f));
+            bombBand=Paint(new Color(.84f,.68f,.27f));
+            highExplosiveBombMaterials=new[]{bombOlive,metal,bombBand};
+            armorPiercingBombMaterials=new[]{metal,smoke,marking};
+        }
+        bool armorPiercing=profile.Type==NavalBombType.ArmorPiercing;
+        if(armorPiercing&&armorPiercingBombMesh==null)armorPiercingBombMesh=NavalBombVisual.Build(true);
+        if(!armorPiercing&&highExplosiveBombMesh==null)highExplosiveBombMesh=NavalBombVisual.Build(false);
+        var bomb=new GameObject(profile.MassKg+" kg "+profile.Type+" bomb");
+        bomb.transform.SetParent(transform,false);
+        bomb.transform.localScale=Vector3.one*NavalAirRaidMath.BombSize(profile.MassKg);
+        bomb.AddComponent<MeshFilter>().sharedMesh=armorPiercing?armorPiercingBombMesh:highExplosiveBombMesh;
+        var renderer=bomb.AddComponent<MeshRenderer>();
+        renderer.sharedMaterials=armorPiercing?armorPiercingBombMaterials:highExplosiveBombMaterials;
+        renderer.shadowCastingMode=ShadowCastingMode.Off;
+        return bomb.transform;
+    }
     private bool StepBomb(ref Bomb bomb,float dt)
     {
-        bool armorPiercing=bomb.Profile.Type==NavalBombType.ArmorPiercing;
-        float elapsed=bomb.Fuse.LimitStep(bomb.Age,dt);
-        if(!bomb.StoppedInWater)
+        if(bomb.Profile.Type==NavalBombType.ArmorPiercing)return StepArmorPiercingBomb(ref bomb,dt);
+        Vector3 step=bomb.Velocity*dt+Vector3.down*(.5f*9.81f*dt*dt);
+        bomb.Velocity+=Vector3.down*(9.81f*dt);
+        if(TryBombImpact(ref bomb,step))return true;
+        bomb.Position+=step;
+        bomb.Body.position=bomb.Position;
+        bomb.Body.rotation=Quaternion.LookRotation(bomb.Velocity);
+        float sea=ocean.Height(bomb.Position.x,bomb.Position.z);
+        if(bomb.Position.y<=sea)
         {
-            Vector3 step=bomb.Velocity*elapsed+Vector3.down*(.5f*9.81f*elapsed*elapsed);
-            bomb.Velocity+=Vector3.down*(9.81f*elapsed);
-            if(armorPiercing?TryArmorPiercingBombImpact(ref bomb,step,elapsed):TryBombImpact(ref bomb,step))
-                return true;
+            Vector3 waterline=bomb.Position;
+            waterline.y=sea;
+            BombEffect(waterline,true,bomb.Profile);
+            BombFragments(waterline,Vector3.up,bomb.Profile.Fragments,bomb.Body.GetInstanceID());
+            return true;
+        }
+        bomb.Age+=dt;
+        return bomb.Age>12f;
+    }
 
+    private bool StepArmorPiercingBomb(ref Bomb bomb,float remaining)
+    {
+        int mass=bomb.Profile.MassKg;
+        while(remaining>.00001f&&!bomb.StoppedInWater&&!bomb.Fuse.Expired(bomb.Age))
+        {
+            float elapsed=bomb.Fuse.LimitStep(bomb.Age,Mathf.Min(.04f,remaining));
+            if(elapsed<=0f)break;
+            bool openWater;
+            float clearance=BombWaterClearance(ref bomb,bomb.Position,out openWater);
+            if(clearance<0f&&!bomb.InWater)EnterBombWater(ref bomb,openWater,clearance);
+            else if(clearance>.015f)bomb.InWater=false;
+
+            bool underwater=bomb.InWater;
+            Vector3 initial=bomb.Velocity;
+            Vector3 velocity=BombVelocity(initial,mass,elapsed,underwater);
+            Vector3 step=(initial+velocity)*(.5f*elapsed);
+            bool entersWater=false;
+            if(!underwater)
+            {
+                bool openAtEnd;
+                if(BombWaterClearance(ref bomb,bomb.Position+step,out openAtEnd)<0f)
+                {
+                    float low=0f,high=1f;
+                    for(int i=0;i<8;i++)
+                    {
+                        float middle=(low+high)*.5f;
+                        if(BombWaterClearance(ref bomb,bomb.Position+step*middle,out openAtEnd)<0f)high=middle;
+                        else low=middle;
+                    }
+                    elapsed*=high;
+                    velocity=BombVelocity(initial,mass,elapsed,false);
+                    step=(initial+velocity)*(.5f*elapsed);
+                    entersWater=true;
+                }
+            }
+
+            if(underwater)step=Vector3.ClampMagnitude(step,Mathf.Max(0f,NavalAirRaidMath.BombWaterTravel(mass)-bomb.WaterTravel));
+            bomb.Velocity=velocity;
+            if(TryArmorPiercingBombImpact(ref bomb,step,elapsed))return true;
             bomb.Position+=step;
             bomb.Travel+=step.magnitude;
-            bomb.Body.position=bomb.Position;
-            bomb.Body.rotation=Quaternion.LookRotation(bomb.Velocity);
-            float sea=ocean.Height(bomb.Position.x,bomb.Position.z);
-            if(armorPiercing)
+            if(underwater)
             {
-                if(StopBombInOpenWater(ref bomb,sea))return true;
+                bomb.WaterTravel+=step.magnitude;
+                if(bomb.WaterTravel>=NavalAirRaidMath.BombWaterTravel(mass)-.001f||bomb.Velocity.sqrMagnitude<1f)
+                {
+                    if(!bomb.Fuse.Armed)return true;
+                    bomb.StoppedInWater=true;
+                }
             }
-            else if(bomb.Position.y<=sea)
+            if(entersWater)
             {
-                Vector3 waterline=bomb.Position;
-                waterline.y=sea;
-                BombEffect(waterline,true,bomb.Profile);
-                BombFragments(waterline,Vector3.up,bomb.Profile.Fragments,bomb.Body.GetInstanceID());
-                return true;
+                float depth=BombWaterClearance(ref bomb,bomb.Position,out openWater);
+                if(depth<=.015f)EnterBombWater(ref bomb,openWater,depth);
             }
+            bomb.Age+=elapsed;
+            remaining-=elapsed;
         }
-        bomb.Age+=elapsed;
+
+        if(remaining>0f&&bomb.StoppedInWater)bomb.Age+=bomb.Fuse.LimitStep(bomb.Age,remaining);
+        bomb.Body.position=bomb.Position;
+        if(bomb.Velocity.sqrMagnitude>.0001f)bomb.Body.rotation=Quaternion.LookRotation(bomb.Velocity);
         if(bomb.Fuse.Expired(bomb.Age))
         {
             DetonateArmorPiercingBomb(ref bomb,bomb.Position,Vector3.up,null,"two-second fuse");
@@ -581,26 +667,28 @@ public sealed partial class NavalAirRaid : MonoBehaviour
         return !bomb.Fuse.Armed&&bomb.Age>12f;
     }
 
-    private bool StopBombInOpenWater(ref Bomb bomb,float sea)
+    private static Vector3 BombVelocity(Vector3 initial,int mass,float elapsed,bool underwater)
     {
-        float floodLevel;
-        // Floodwater slows the bomb inside the ship. It still has to reach
-        // the next solid deck or floor for an obstruction burst.
-        if(bomb.LastShip!=null&&world.TryInternalWater(bomb.LastShip,bomb.Position,out floodLevel))
-        {
-            bool submerged=bomb.Position.y<=floodLevel;
-            if(submerged&&!bomb.InFloodWater)bomb.Velocity*=NavalProjectileWaterMath.EntrySpeedScale;
-            bomb.InFloodWater=submerged;
-            return false;
-        }
-        bomb.InFloodWater=false;
-        if(bomb.Position.y>sea)return false;
-        NavalWaterSplash.Create(transform,new Vector3(bomb.Position.x,sea,bomb.Position.z),ocean);
-        if(bomb.LastShip!=null)
-            Debug.Log("[NavalPrototype] AP bomb reached open water: id="+bomb.Body.GetInstanceID()+
-                " ship="+bomb.LastShip.Root.name+" armed="+bomb.Fuse.Armed);
-        bomb.StoppedInWater=bomb.Fuse.Armed;
-        return !bomb.Fuse.Armed;
+        Vector3 velocity=initial+Vector3.down*((underwater?2.5f:9.81f)*elapsed);
+        return underwater?velocity*NavalAirRaidMath.BombWaterDrag(mass,elapsed):velocity;
+    }
+
+    private float BombWaterClearance(ref Bomb bomb,Vector3 point,out bool openWater)
+    {
+        float level=0f;
+        openWater=bomb.LastShip==null||!world.TryInternalWater(bomb.LastShip,point,out level);
+        if(openWater)level=ocean.Height(point.x,point.z);
+        return point.y-level;
+    }
+
+    private void EnterBombWater(ref Bomb bomb,bool openWater,float clearance)
+    {
+        bomb.InWater=true;
+        bomb.HasEnteredWater=true;
+        bomb.Velocity*=NavalProjectileWaterMath.EntrySpeedScale;
+        if(openWater)NavalWaterSplash.Create(transform,bomb.Position-Vector3.up*clearance,ocean);
+        Debug.Log("[NavalPrototype] AP bomb entered water: id="+bomb.Body.GetInstanceID()+" open_sea="+openWater+
+            " speed_mps="+bomb.Velocity.magnitude.ToString("F1")+" armed="+bomb.Fuse.Armed);
     }
 
     private bool AircraftImpact(Aircraft plane,Vector3 position,Vector3 step)
@@ -758,13 +846,21 @@ public sealed partial class NavalAirRaid : MonoBehaviour
     {
         var ship=cell!=null?cell.Owner:null;
         bool outerShell=cell!=null&&cell.HydraulicShell&&!cell.InternalBarrier;
+        Transform roof=cell!=null&&cell.CapitalTurretRoof?cell.transform.parent:null;
+        bool continuingRoof=false;
         if(bomb.Fuse.Armed)
         {
             var entry=bomb.ArmingContact;
-            if(ship==entry.Ship&&NavalAirBombFuse.IsEntrySeam(entry.OuterShell,outerShell,
-                Mathf.Abs(Vector3.Dot(point-entry.Point,entry.Normal)),travel-entry.Travel))return false;
-            DetonateArmorPiercingBomb(ref bomb,point,normal,cell,"obstruction");
-            return true;
+            float planeDistance=Mathf.Abs(Vector3.Dot(point-entry.Point,entry.Normal));
+            float sinceEntry=travel-entry.Travel;
+            if(ship==entry.Ship&&NavalAirBombFuse.IsEntrySeam(entry.OuterShell,outerShell,planeDistance,sinceEntry))return false;
+            continuingRoof=NavalAirBombFuse.IsContinuedRoofPenetration(roof!=null&&roof==entry.TurretRoof,planeDistance,sinceEntry);
+            if(!continuingRoof)
+            {
+                DetonateArmorPiercingBomb(ref bomb,point,normal,cell,"obstruction");
+                return true;
+            }
+            normal=entry.Normal;
         }
         if(ship==null)return true;
         bomb.LastShip=ship;
@@ -773,7 +869,11 @@ public sealed partial class NavalAirRaid : MonoBehaviour
         var material=NavalShellFuse.ContactMaterial(cell.Armored,cell.Metallic,cell.RepairableEquipment);
         float cosine=Vector3.Dot(-direction,normal);
         float power=NavalArmorMath.AngledPower(bomb.Profile.ArmorWear,cosine);
-        if(bomb.InFloodWater)power*=NavalProjectileWaterMath.EntrySpeedScale;
+        if(bomb.HasEnteredWater)
+        {
+            float wetDistance=bomb.WaterTravel+(bomb.InWater?Mathf.Max(0f,travel-bomb.Travel):0f);
+            power*=NavalAirRaidMath.BombWaterPenetration(bomb.Profile.MassKg,wetDistance);
+        }
         if(cell.Armored&&ship.Definition.CapitalShip)power/=1.6f;
         float wear=cell.CannonWear;
         float residual=NavalArmorMath.ResidualAfterWear(power,wear,material);
@@ -785,20 +885,26 @@ public sealed partial class NavalAirRaid : MonoBehaviour
         // contact can be outside the blast radius of adjacent cells' centres.
         Vector3 damagePoint=Vector3.Lerp(point,cell.transform.position,.35f);
         int removed=ship.Damage(ship.Root.InverseTransformPoint(damagePoint),bore,true,cell,
-            bomb.Profile.Damage*.45f,ricochet?NavalArmorMath.RicochetWear(power):power);
+            bomb.Profile.Damage*.45f,ricochet?NavalArmorMath.RicochetWear(power,wear):power);
         int id=bomb.Body.GetInstanceID();
         if(!perforates||!cell.Missing)
         {
+            if(continuingRoof)
+            {
+                DetonateArmorPiercingBomb(ref bomb,point,normal,cell,"turret roof stopped penetration");
+                return true;
+            }
             Debug.Log("[NavalPrototype] AP bomb stopped unarmed: id="+id+" ship="+ship.Root.name+
-                " material="+material+" local="+local+" entry_voxels_removed="+removed);
+                " material="+material+" local="+local+" entry_voxels_removed="+removed+
+                " ricochet="+ricochet+" residual="+residual.ToString("F2")+(roof!=null?" turret_roof="+roof.name:""));
             return true;
         }
 
         NavalAudio.Play(material==NavalPenetrationMaterial.Wood?NavalSound.HullImpact:NavalSound.ArmorImpact,point);
         NavalShotPuff.Create(transform,point,normal*2f,smoke,.4f,Mathf.Max(.4f,bore));
         Debug.Log("[NavalPrototype] AP bomb perforated: id="+id+" ship="+ship.Root.name+" material="+material+
-            " local="+local+" entry_voxels_removed="+removed);
-        var contact=new BombContact{Ship=ship,Point=point,Normal=normal,Travel=travel,OuterShell=outerShell};
+            " local="+local+" entry_voxels_removed="+removed+(roof!=null?" turret_roof="+roof.name:""));
+        var contact=new BombContact{Ship=ship,Point=point,Normal=normal,Travel=travel,OuterShell=outerShell,TurretRoof=roof};
         var first=bomb.FirstMetal;
         bool separateMetal=first.Ship!=null&&(first.Ship!=ship||NavalShellFuse.SeparateMetal(
             Mathf.Abs(Vector3.Dot(point-first.Point,first.Normal)),travel-first.Travel,first.OuterShell&&outerShell));
@@ -837,14 +943,16 @@ public sealed partial class NavalAirRaid : MonoBehaviour
     {
         if(cell!=null&&cell.Owner!=null&&!cell.Owner.SimulationRetired)
         {
-            cell.Owner.Damage(cell.Owner.Root.InverseTransformPoint(point),CrashBlast.Radius,true,cell,CrashBlast.Damage,CrashBlast.ArmorWear,true);
-            Debug.Log("[NavalPrototype] Aircraft crash impact: ship="+cell.Owner.Root.name+" equivalent=50kg bomb");
+            // The wreck can damage exposed fittings. Its collision and debris
+            // only mark intact armour, even when the plate is already worn.
+            cell.Owner.Damage(cell.Owner.Root.InverseTransformPoint(point),CrashBlast.Radius,true,cell,CrashBlast.Damage,0f);
+            Debug.Log("[NavalPrototype] Aircraft crash impact: ship="+cell.Owner.Root.name+" armored_contact="+cell.Armored);
         }
         BombEffect(point,false,CrashBlast);
-        BombFragments(point,normal,CrashBlast.Fragments,attackId);
+        BombFragments(point,normal,CrashBlast.Fragments,attackId,damageArmor:false);
     }
 
-    private void BombFragments(Vector3 point,Vector3 surfaceNormal,int count,int attackId)
+    private void BombFragments(Vector3 point,Vector3 surfaceNormal,int count,int attackId,bool damageArmor=true)
     {
         int mask=PhysicsManager.GetEnvironmentLayerMask();
         Vector3 origin=point+surfaceNormal*.12f;
@@ -858,7 +966,7 @@ public sealed partial class NavalAirRaid : MonoBehaviour
             {
                 distance=hit.distance;
                 var cell=NavalVoxelHit.Resolve(hit.collider,hit.point);
-                if(cell!=null&&cell.Owner!=null&&!cell.Owner.SimulationRetired&&!cell.Missing)
+                if(cell!=null&&cell.Owner!=null&&!cell.Owner.SimulationRetired&&!cell.Missing&&(damageArmor||!cell.Armored))
                     cell.Owner.Damage(cell.Owner.Root.InverseTransformPoint(hit.point),0f,true,cell,.55f,.22f);
             }
             // Find the closest living crew contact without allocating or sorting per fragment.
@@ -1135,7 +1243,13 @@ public sealed partial class NavalAirRaid : MonoBehaviour
         if(aircraft.Count>0||bombs.Count>0)return;
         if(wave>=plannedWaves){Finish(true);return;}
         pause-=dt;
-        if(pause<=0f){SpawnWave();pause=20f;}
+        if(pause<=0f)
+        {
+            firstWaveInAttack=wave+1;
+            int count=NavalAirRaidMath.WavesToLaunch(world.BismarckTrial,wave,plannedWaves);
+            for(int i=0;i<count;i++)SpawnWave();
+            pause=20f;
+        }
     }
     private void Finish(bool success)
     {
@@ -1147,22 +1261,49 @@ public sealed partial class NavalAirRaid : MonoBehaviour
             "\n\u041f\u043e\u0442\u0435\u0440\u044f\u043d\u043e \u043a\u043e\u0440\u0430\u0431\u043b\u0435\u0439 "+lost+" \u00b7 \u041f\u043e\u0433\u0438\u0431\u043b\u043e \u043c\u0430\u0442\u0440\u043e\u0441\u043e\u0432 "+dead;
         Debug.Log("[NavalPrototype] Air raid result: "+won+" | "+summary.Replace('\n',' '));
     }
+    private string FormationContact(Aircraft plane)
+    {
+        Vector3 delta=plane.Body.position-flagship.Root.position;
+        int bearing=Mathf.RoundToInt(Mathf.Repeat(Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg,360f))%360;
+        string formation=plane.Type==NavalAircraftType.Bomber?"Бомбардировщики":
+            plane.Type==NavalAircraftType.Attacker?"Штурмовики":"Бипланы";
+        return formation+" · Азимут "+bearing+"°";
+    }
+
     public void Draw()
     {
-        string direction="";
+        bool paired=world.BismarckTrial;
+        string contacts="";
         if(aircraft.Count>0)
         {
-            Vector3 delta=aircraft[0].Body.position-flagship.Root.position;
-            float bearing=Mathf.Repeat(Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg,360f);
-            string formation=currentWaveType==NavalAircraftType.Bomber?"Бомбардировщики":
-                currentWaveType==NavalAircraftType.Attacker?"Штурмовики":"Бипланы";
-            direction=" · "+formation+" · \u0410\u0437\u0438\u043c\u0443\u0442 "+Mathf.RoundToInt(bearing)+"°";
+            if(paired)
+            {
+                int reported=0;
+                foreach(var plane in aircraft)
+                {
+                    if(plane.Wave==reported)continue;
+                    reported=plane.Wave;
+                    contacts+="\nВолна "+plane.Wave+" · "+FormationContact(plane);
+                }
+            }
+            else contacts=" · "+FormationContact(aircraft[0]);
         }
-        string status=finished?(won?"\u041c\u0438\u0441\u0441\u0438\u044f \u0432\u044b\u043f\u043e\u043b\u043d\u0435\u043d\u0430":"\u041c\u0438\u0441\u0441\u0438\u044f \u043f\u0440\u043e\u0432\u0430\u043b\u0435\u043d\u0430")+"\n"+summary:
-            "\u0412\u043e\u043b\u043d\u0430 "+wave+"/"+plannedWaves+" \u00b7 \u0421\u0430\u043c\u043e\u043b\u0451\u0442\u044b \u0432 \u0432\u043e\u0437\u0434\u0443\u0445\u0435 "+aircraft.Count+direction+
-            (aircraft.Count==0&&bombs.Count==0?" \u00b7 \u0421\u043b\u0435\u0434\u0443\u044e\u0449\u0430\u044f \u0447\u0435\u0440\u0435\u0437 "+Mathf.CeilToInt(pause)+" \u0441":"")+"\n\u0417\u0430\u0449\u0438\u0442\u0438\u0442\u0435 \u0434\u0440\u0435\u0434\u043d\u043e\u0443\u0442 \u00b7 F5 \u2014 \u0437\u0430\u043d\u043e\u0432\u043e";
+        string progress=paired&&firstWaveInAttack>0&&firstWaveInAttack<wave?
+            "Волны "+firstWaveInAttack+"–"+wave:"Волна "+wave;
+        string next=paired?" · Следующие через ":" · Следующая через ";
+        string status=finished?(paired?(won?"Авианалёт отбит":"Авианалёт завершён"):(won?"Миссия выполнена":"Миссия провалена"))+"\n"+summary:
+            progress+"/"+plannedWaves+" · Самолёты в воздухе "+aircraft.Count+contacts+
+            (aircraft.Count==0&&bombs.Count==0?next+Mathf.CeilToInt(pause)+" с":"")+(paired?"":"\nЗащитите дредноут · F5 — заново");
         float width=Mathf.Min(620f,Screen.width-24f);
-        GUI.Box(new Rect((Screen.width-width)*.5f,62f,width,finished?79f:63f),"\u0410\u0432\u0438\u0430\u043d\u0430\u043b\u0451\u0442 \u043d\u0430 \u043a\u043e\u043d\u0432\u043e\u0439\n"+status);
+        float height=finished?79f:paired?(aircraft.Count>0?76f:44f):63f;
+        GUI.Box(new Rect((Screen.width-width)*.5f,62f,width,height),(paired?"Авианалёт на «Бисмарк»":"Авианалёт на конвой")+"\n"+status);
     }
-    private void OnDestroy(){foreach(var plane in aircraft)foreach(var batch in plane.Batches)if(batch.Mesh!=null)Destroy(batch.Mesh);foreach(var material in new[]{canvas,frame,metal,red,splash,marking,flash,smoke,sparkCore})if(material!=null)Destroy(material);}
+    private void OnDestroy()
+    {
+        foreach(var plane in aircraft)foreach(var batch in plane.Batches)if(batch.Mesh!=null)Destroy(batch.Mesh);
+        if(highExplosiveBombMesh!=null)Destroy(highExplosiveBombMesh);
+        if(armorPiercingBombMesh!=null)Destroy(armorPiercingBombMesh);
+        foreach(var material in new[]{canvas,frame,metal,red,splash,marking,flash,smoke,sparkCore,bombOlive,bombBand})
+            if(material!=null)Destroy(material);
+    }
 }

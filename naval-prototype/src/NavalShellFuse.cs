@@ -1,6 +1,14 @@
 ﻿public static class NavalShellFuse
 {
     public const float Seconds=2f;
+    internal enum Flight { Moving, Waiting, Detonate, Expired }
+
+    internal static Flight FlightAt(bool armed,float now,float detonateAt,float expires,bool stoppedInWater)
+    {
+        if(armed&&now>=detonateAt)return Flight.Detonate;
+        if(!armed&&now>=expires)return Flight.Expired;
+        return stoppedInWater?Flight.Waiting:Flight.Moving;
+    }
     public static NavalPenetrationMaterial ContactMaterial(bool armored,bool metallic,bool equipment)
     {return NavalArmorMath.Material(armored,metallic,equipment&&metallic);}
     public static bool Arms(bool mainCaliber,NavalPenetrationMaterial material,float residual,bool priorMetal)
@@ -9,8 +17,11 @@
         return !mainCaliber||material==NavalPenetrationMaterial.Armor||priorMetal;
     }
     // Adjacent cells of one plate must not count as two obstacles.
-    public static bool SeparateMetal(float planeDistance,float travel,bool sameHullShell)
-    {return planeDistance>.25f&&(!sameHullShell||travel>NavalArmorMath.EntryPlateSeamDistance);}
+    public static bool SeparateMetal(float planeDistance,float travel,bool sameHullShell,bool differentFace=false)
+    {
+        if(sameHullShell)return travel>NavalArmorMath.EntryPlateSeamDistance&&planeDistance>.25f;
+        return planeDistance>.25f||differentFace&&travel>.60f;
+    }
 }
 
 internal struct NavalAirBombFuse
@@ -19,6 +30,9 @@ internal struct NavalAirBombFuse
     {
         return armingOuterShell&&planeDistance<=.25f&&NavalArmorMath.IsEntryPlateSeam(travel,contactOuterShell,false);
     }
+
+    internal static bool IsContinuedRoofPenetration(bool sameRoof,float planeDistance,float travel)
+    {return sameRoof&&planeDistance<=1.35f&&travel<=3.5f;}
 
     private float detonatesAt;
     public bool Armed {get{return detonatesAt>0f;}}

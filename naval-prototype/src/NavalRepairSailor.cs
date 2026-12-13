@@ -248,6 +248,12 @@ public partial class NavalRepairSailor : MonoBehaviour
     public bool RepairingHelm {get{return leak!=null&&leak.RepairMechanism!=null&&!leak.RepairMechanism.IsPump&&!leak.RepairMechanism.IsCannon;}}
     public bool Bailing {get{return bailState!=0;}}
     public Vector3 JobPoint { get { return leak!=null?leak.LocalCenter:Vector3.zero; } }
+    internal bool NeedsBismarckWingGate(Vector3 gate)
+    {
+        return RepairingLeak&&repairDestination.x*gate.x>0f&&
+            NavalBismarckLayout.LowerWing(new NavalWalkPoint(repairDestination.x,repairDestination.y,repairDestination.z),hull.Definition)&&
+            NavalBismarckLayout.WingSection(repairDestination.z)==NavalBismarckLayout.WingSection(gate.z);
+    }
     public string Status { get { return Yielding?"Yielding passage":CapitalReserved?CapitalAccessStatus:HandlingSails?(sailDuty!=null&&sailDuty.SteamPowered?(route.Count>0?"Going to engine":"Tending engine"):(route.Count>0?"Going to sails":"Handling sails")):nextTaskPending?"Choosing next task":fireJob!=null?FireStatus:waitingForRepair?"Waiting for leak access":cannonPartsStage>0?CannonPartsStatus:plankStage>0?PlankStatus:ShieldWorking?ShieldStatus:pumpDuty?(route.Count>0?"Going to pump":hull.Bilge.Status):bailState!=0?BailStatus:leak!=null?(route.Count>0?"Going to leak":(leak.RepairMechanism!=null?("Repair "+leak.RepairMechanism.Name+" "):"Repair ")+Mathf.RoundToInt(work/RepairSeconds*100f)+"%"):returning?"Returning":"On duty"; } }
     public void Initialize(Character sailor,NavalHull owner,NavalStructure frame,Vector3 station,float feetOffset)
     {
@@ -540,11 +546,19 @@ public partial class NavalRepairSailor : MonoBehaviour
     {
         hand=boat.TransformPoint(stand)+boat.up*NavalRepairAim.HandHeight;
         Vector3 local=hull.RepairAccess(hole,stand);
-        if(hole.HydraulicShell&&(local-hole.LocalCenter).sqrMagnitude<.001f){
-            if(NavalRepairAim.AtEnd(local.z))local.z=NavalRepairAim.InnerEnd(local.z,hull.WorldScale);
-            else if(NavalRepairAim.AtSide(local.x,hull.Definition.HullHalfWidth(local.z)))local.x=NavalRepairAim.InnerSide(local.x,hull.Definition.HullHalfWidth(local.z),hull.WorldScale);
+        var ship=hull.Definition;
+        bool shellCentre=hole.HydraulicShell&&(local-hole.LocalCenter).sqrMagnitude<.001f;
+        if(ship.Bismarck&&shellCentre)
+            local=NavalRepairAim.BismarckShellPoint(ship,local,hole.transform.localScale,stand.y);
+        else
+        {
+            if(shellCentre)
+            {
+                if(NavalRepairAim.AtEnd(local.z,ship.HullHalfLength))local.z=NavalRepairAim.InnerEnd(local.z,hull.WorldScale,ship.HullHalfLength);
+                else if(NavalRepairAim.AtSide(local.x,ship.HullHalfWidth(local.z)))local.x=NavalRepairAim.InnerSide(local.x,ship.HullHalfWidth(local.z),hull.WorldScale);
+            }
+            local.y=ship.RepairAimY(local.y,stand.y);
         }
-        local.y=hull.Definition.RepairAimY(local.y,stand.y);
         offset=boat.TransformPoint(local)-hand;
         return NavalRepairSite.WithinReach(offset.x,offset.y,offset.z);
     }
@@ -609,9 +623,15 @@ public partial class NavalRepairSailor : MonoBehaviour
 
     private bool ProbeWorkPoint(NavalHullVoxel hole,out Vector3 point)
     {
+        var ship=hull.Definition;
+        if(ship.Bismarck&&hole.HydraulicShell)
+            return ProbeBismarckShell(hole,out point);
         if(hull.Definition.Destroyer){
             float q=hull.WorldScale;foreach(float floor in new[]{hull.Floor,hull.Definition.WeatherDeck,NavalDestroyerLayout.Foredeck(hull.Definition),hull.Definition.HelmDeck})foreach(float dx in destroyerRepairOffsets)foreach(float dz in destroyerRepairOffsets){
-                point=new Vector3(hole.LocalCenter.x+dx/q,floor,hole.LocalCenter.z+dz/q);float limit=hull.Definition.HullHalfWidth(point.z)-.9f/q;point.x=Mathf.Clamp(point.x,-limit,limit);point.z=Mathf.Clamp(point.z,-6+.9f/q,6-.9f/q);
+                float end=ship.HullHalfLength-.9f/q;
+                float z=Mathf.Clamp(hole.LocalCenter.z+dz/q,-end,end);
+                float limit=Mathf.Max(0f,ship.HullHalfWidth(z)-.9f/q);
+                point=new Vector3(Mathf.Clamp(hole.LocalCenter.x+dx/q,-limit,limit),floor,z);
                 if(CanUseRepairSite(point,hole))return true;
             }
             // Severed narrow bow/stern floors require a work point farther inboard,
@@ -671,7 +691,8 @@ public partial class NavalRepairSailor : MonoBehaviour
             point=new Vector3(serviceX,serviceY,serviceZ);
             if(CanUseRepairSite(point,hole))return true;
         }
-        bool endWall=NavalRepairWorkSites.EndWall(hole.LocalCenter.z);
+        bool endWall=NavalRepairWorkSites.EndWall(hole.LocalCenter.z,ship.HullHalfLength);
+        float corridorEnd=ship.HullHalfLength-.9f;
         for(int deck=0;deck<hull.Definition.DeckCount;deck++)
         {
             float floor=hull.Definition.RepairFloor(preferred,deck);
@@ -685,7 +706,7 @@ public partial class NavalRepairSailor : MonoBehaviour
             for(int c=0;c<NavalRepairWorkSites.CorridorCountFor(hull.Definition);c++)for(int i=0;i<NavalRepairWorkSites.ShiftCount;i++)
             {
                 float corridor=NavalRepairWorkSites.Corridor(hull.Definition,c),shift=NavalRepairWorkSites.Shift(i);
-                point=new Vector3(hole.LocalCenter.x<0f?-corridor:corridor,floor,Mathf.Clamp(hole.LocalCenter.z+shift,-5.1f,5.1f));
+                point=new Vector3(hole.LocalCenter.x<0f?-corridor:corridor,floor,Mathf.Clamp(hole.LocalCenter.z+shift,-corridorEnd,corridorEnd));
                 if(hull.Definition.MaintenanceFloorAt(floor)&&hull.Bilge!=null)point.y=NavalBallastLayout.Surface(point.x,point.z,floor,hull.Definition);
                 if((!avoidCasemate||NavalRepairWorkSites.ClearOfCasemate(hull.Definition,floor,point.z))&&CanUseRepairSite(point,hole))return true;
             }
@@ -754,8 +775,8 @@ public partial class NavalRepairSailor : MonoBehaviour
             float y=Mathf.Clamp(hole.LocalCenter.y-NavalRepairAim.HandHeight/hull.WorldScale,hull.Floor,hull.Definition.WeatherDeck);
             for(int i=0;i<NavalRepairWorkSites.ShiftCount;i++){
                 float shift=NavalRepairWorkSites.Shift(i);
-                point=endWall?new Vector3(Mathf.Clamp(hole.LocalCenter.x+shift,-2.1f,2.1f),y,Mathf.Sign(hole.LocalCenter.z)*5.3f):
-                    new Vector3(hole.LocalCenter.x<0?-2.1f:2.1f,y,Mathf.Clamp(hole.LocalCenter.z+shift,-5.1f,5.1f));
+                point=endWall?new Vector3(Mathf.Clamp(hole.LocalCenter.x+shift,-2.1f,2.1f),y,Mathf.Sign(hole.LocalCenter.z)*(ship.HullHalfLength-.7f)):
+                    new Vector3(hole.LocalCenter.x<0?-2.1f:2.1f,y,Mathf.Clamp(hole.LocalCenter.z+shift,-corridorEnd,corridorEnd));
                 Vector3 wet=boat.TransformPoint(point);
                 float travel=boat.TransformVector(point-feet).magnitude/2.8f;
                 if(world.WaterLevelAt(wet)<wet.y+2.6f||!RescueComponent.HasAirForWork(travel,RepairSeconds)||
@@ -765,15 +786,39 @@ public partial class NavalRepairSailor : MonoBehaviour
         }
         point=Vector3.zero;return false;
     }
+    private bool ProbeBismarckShell(NavalHullVoxel hole,out Vector3 point)
+    {
+        var ship=hull.Definition;
+        Vector3 centre=hole.LocalCenter;
+        float radius=NavigationRadius;
+        int preferred=0;
+        for(int deck=1;deck<ship.DeckCount;deck++)
+            if(centre.y>=NavalBismarckLayout.Deck(ship,deck))preferred=deck;
+        for(int offset=0;offset<ship.DeckCount;offset++)
+        {
+            int deck=(preferred+ship.DeckCount-offset)%ship.DeckCount;
+            for(int i=0;i<NavalRepairWorkSites.BismarckShellStandCount;i++)
+                if(NavalRepairWorkSites.BismarckShellStand(ship,centre,deck,i,radius,out point)&&CanUseRepairSite(point,hole))return true;
+        }
+        return FindSwimmingRepairSite(hole,out point);
+    }
+
     private bool FindSwimmingRepairSite(NavalHullVoxel hole,out Vector3 point)
     {
         var world=NavalTestWorld.Active;point=Vector3.zero;
         if(world==null||RescueComponent==null)return false;
         float q=hull.WorldScale;
+        var ship=hull.Definition;
+        Vector3 centre=hole.LocalCenter;
+        bool wing=ship.Bismarck&&hole.HydraulicShell&&
+            NavalBismarckLayout.LowerWing(new NavalWalkPoint(centre.x,centre.y,centre.z),ship);
+        float radius=wing?NavigationRadius:0f;
         for(int height=0;height<3;height++)for(int ring=1;ring<=3;ring++)for(int direction=0;direction<8;direction++){
             float angle=direction*Mathf.PI*.25f;
             float y=Mathf.Clamp(hole.LocalCenter.y+(height*.7f)/q,hull.Floor,hull.Definition.WeatherDeck);
             Vector3 candidate=new Vector3(hole.LocalCenter.x+Mathf.Cos(angle)*ring*.8f/q,y,hole.LocalCenter.z+Mathf.Sin(angle)*ring*.8f/q);
+            if(wing&&(!NavalBismarckLayout.LowerWing(new NavalWalkPoint(candidate.x,candidate.y,candidate.z),ship)||
+                !NavalBismarckLayout.WingStandClear(candidate.z,centre.z,radius)))continue;
             if(!InsideWalkingDeck(candidate)||RejectedPoint(hole,candidate))continue;
             Vector3 wet=boat.TransformPoint(candidate);
             if(world.WaterLevelAt(wet)<wet.y+1.2f)continue;
@@ -790,10 +835,23 @@ public partial class NavalRepairSailor : MonoBehaviour
     {
         stairExitWaypoints=0;
         var world=NavalTestWorld.Active;
-        if(leak!=null&&world!=null&&world.WaterLevelAt(boat.TransformPoint(goal))>boat.TransformPoint(goal).y+1.2f){
-            float floor=hull.Floor;for(int level=0;level<hull.Definition.MaintenanceDeckCount;level++)if(hull.Definition.MaintenanceFloor(level)<=goal.y+.001f)floor=hull.Definition.MaintenanceFloor(level);
+        Vector3 worldGoal=boat.TransformPoint(goal);
+        if(leak!=null&&world!=null&&world.WaterLevelAt(worldGoal)>worldGoal.y+1.2f){
+            float floor=hull.Floor;
+            for(int level=0;level<hull.Definition.MaintenanceDeckCount;level++)if(hull.Definition.MaintenanceFloor(level)<=goal.y+.001f)floor=hull.Definition.MaintenanceFloor(level);
+            if(hull.Definition.Bismarck&&goal.y>=hull.Definition.WeatherDeck)floor=hull.Definition.WeatherDeck;
             float surface=NavalBallastLayout.Surface(goal.x,goal.z,floor,hull.Definition);
-            if(goal.y>surface+.1f){Append(NavalSupplyRoutes.Plan(new NavalWalkPoint(feet.x,feet.y,feet.z),new NavalWalkPoint(goal.x,surface,goal.z),hull.Definition));route.Add(goal);return;}
+            if(goal.y>surface+.1f)
+            {
+                var landing=new Vector3(goal.x,surface,goal.z);
+                bool clearRise=!hull.Definition.Bismarck||NavigationClear(landing,goal);
+                if(clearRise)
+                {
+                    Append(NavalSupplyRoutes.Plan(new NavalWalkPoint(feet.x,feet.y,feet.z),new NavalWalkPoint(landing.x,landing.y,landing.z),hull.Definition));
+                    route.Add(goal);
+                    return;
+                }
+            }
         }
         var currentWalk=new NavalWalkPoint(feet.x,feet.y,feet.z);var goalWalk=new NavalWalkPoint(goal.x,goal.y,goal.z);
         System.Collections.Generic.List<NavalWalkPoint> director;

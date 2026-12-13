@@ -199,7 +199,6 @@ class SteamV232Checks
         Check(NavalArmorMath.ExitVelocityFactor(3f,1f,NavalPenetrationMaterial.Armor)<NavalArmorMath.ExitVelocityFactor(3f,1f,NavalPenetrationMaterial.Wood),"Denser material removes more post-penetration velocity");
         Check(NavalRepairMaterials.NeedsPlanks(true,false,false,false)&&NavalRepairMaterials.NeedsPlanks(false,true,false,false)&&NavalRepairMaterials.NeedsPlanks(false,false,true,false),"Hull, barrier and non-gun machinery repairs consume planks");
         Check(!NavalRepairMaterials.NeedsPlanks(false,false,true,true),"Gun restoration keeps its dedicated spare-parts workflow");
-        Check(NavalArmorMath.MechanismArmorPower(2f,true)>NavalArmorMath.MechanismArmorPower(2f,false),"A direct main-mount hit transfers extra shock into the compact mechanism");
         Check(NavalArmorMath.InternalBlastPower(NavalMainBatteryMath.ProjectilePower,closeResidual)>NavalArmorMath.InternalBlastPower(NavalMainBatteryMath.ProjectilePower,longResidual),"Internal blast strength follows residual penetration energy");
         Check(NavalArmorMath.InternalBlastRadiusMultiplier(NavalMainBatteryMath.ProjectilePower,closeResidual)>NavalArmorMath.InternalBlastRadiusMultiplier(ship.ProjectilePower,.1f),"Main-caliber internal burst wrecks a larger compartment than a low-residual casemate shell");
         Check(Math.Abs(NavalArmorMath.InternalEncounterDistance(0f,.72f,.22f)-.50f)<.001f,"Entry sweep counts only travel behind the perforated surface");

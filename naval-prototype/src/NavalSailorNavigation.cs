@@ -153,9 +153,10 @@ public partial class NavalRepairSailor
         // after which the lateral bypass drove them into the front armour.
         var walkTarget=new NavalWalkPoint(target.x,target.y,target.z);
         bool directorStair=NavalBismarckDirectorDeck.Flight(walkTarget,hull.Definition);
-        bool preciseTower=NavalConningTowerLayout.DoorLane(walkTarget,hull.Definition)||NavalBismarckDirectorDeck.Upper(walkTarget,hull.Definition);
+        bool preciseWaypoint=NavalConningTowerLayout.DoorLane(walkTarget,hull.Definition)||NavalBismarckDirectorDeck.Upper(walkTarget,hull.Definition)||
+            NavalBismarckLayout.WingGateWaypoint(walkTarget,hull.Definition);
         bool reached=walkedOff||closeRepair||(NavalCapitalAADeck.Waypoint(target,hull.Definition)?NavalCapitalAADeck.Reached(feet,target,hull.WorldScale):stairExitWaypoints>0?NavalStairRecovery.Arrived(feet.x-target.x,feet.y-target.y,feet.z-target.z,hull.WorldScale):stairPoint&&!recovering?
-            (directorStair||NavalRaisedBridge.Flight(walkTarget,hull.Definition)?NavalRaisedBridge.ReachedFlight(feet.x-target.x,feet.y-target.y,feet.z-target.z,hull.WorldScale):hull.Definition.Destroyer?NavalDestroyerLayout.ReachedRamp(feet.x-target.x,feet.y-target.y,feet.z-target.z,hull.WorldScale):NavalWalkRoutes.Reached(feet.x-target.x,feet.y-target.y,feet.z-target.z,hull.WorldScale)):recovering?NavalLedgeRecoveryMath.Arrived(feet.x-target.x,feet.y-target.y,feet.z-target.z,hull.WorldScale):final&&returning?AtStation(target):NavalRouteArrival.ReachedWorld(feet.x-target.x,feet.y-target.y,feet.z-target.z,hull.WorldScale,final||preciseTower));
+            (directorStair||NavalRaisedBridge.Flight(walkTarget,hull.Definition)?NavalRaisedBridge.ReachedFlight(feet.x-target.x,feet.y-target.y,feet.z-target.z,hull.WorldScale):hull.Definition.Destroyer?NavalDestroyerLayout.ReachedRamp(feet.x-target.x,feet.y-target.y,feet.z-target.z,hull.WorldScale):NavalWalkRoutes.Reached(feet.x-target.x,feet.y-target.y,feet.z-target.z,hull.WorldScale)):recovering?NavalLedgeRecoveryMath.Arrived(feet.x-target.x,feet.y-target.y,feet.z-target.z,hull.WorldScale):final&&returning?AtStation(target):NavalRouteArrival.ReachedWorld(feet.x-target.x,feet.y-target.y,feet.z-target.z,hull.WorldScale,final||preciseWaypoint));
         // A descending capsule spans several treads. Advance the route pin
         // without moving the body artificially; the controller walks to the next tread.
         if(!reached&&!final&&stairPoint&&!recovering&&route[1].y<target.y&&feet.y>=target.y&&

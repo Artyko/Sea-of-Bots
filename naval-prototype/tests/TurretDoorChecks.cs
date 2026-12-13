@@ -5,6 +5,10 @@ class TurretDoorChecks
  static void Check(bool ok,string why){if(!ok)throw new Exception(why);}
  static void Main(){
   var ship=NavalShipDefinition.Dreadnought;
+  Check(!NavalStations.CapitalAccessMayTraverse(false,true,false),"Player approaching the access landing never recalls the turret");
+  Check(!NavalStations.CapitalAccessMayTraverse(true,true,false),"The player hatch zone takes priority over an AI docking request");
+  Check(!NavalStations.CapitalAccessMayTraverse(true,false,true),"A player-controlled turret ignores crew docking requests");
+  Check(NavalStations.CapitalAccessMayTraverse(true,false,false),"Assigned crew can still align the hatch to the access ladder");
   Check(NavalTurretAccessLayout.FitsCapsule(.8f,2.5f,ship.Scale),"Full-size sailor fits door and hollow chamber");
   foreach(var vessel in NavalShipDefinition.SteamChoices)for(int gun=0;gun<vessel.GunCount;gun++)
    Check(vessel.Destroyer||Math.Abs(NavalReadyAmmoLayout.Z(vessel,gun)-vessel.LadderZ)>=.8f,"Ready-use ammunition leaves the boarding ladder exit clear");

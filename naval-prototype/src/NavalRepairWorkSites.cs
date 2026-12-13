@@ -1,4 +1,5 @@
 ﻿using System;
+using UnityEngine;
 // Shared immutable tables: callers keep the original deck/end/corridor/shift loop order.
 public static class NavalRepairWorkSites
 {
@@ -39,7 +40,7 @@ public static class NavalRepairWorkSites
         // generic corridor table so a high-flow bow-belt hole cannot be
         // starved by points which are individually valid but physically
         // separated from the plate by the gun foundation or a store.
-        if(!ship.SteamPowered||candidate<0||candidate>=SteamBowBeltCandidateCount||Math.Abs(holeX)<1.25f||holeZ<3.55f||holeZ>4.75f||holeY<.70f||holeY>1.65f)return false;
+        if(!ship.SteamPowered||ship.Bismarck||candidate<0||candidate>=SteamBowBeltCandidateCount||Math.Abs(holeX)<1.25f||holeZ<3.55f||holeZ>4.75f||holeY<.70f||holeY>1.65f)return false;
         float side=holeX<0f?-1f:1f;
         if(candidate==0){x=side*1.38f;y=.825f;z=4.05f;}
         else if(candidate==1){x=side*1.45f;y=.825f;z=3.70f;}
@@ -66,7 +67,7 @@ public static class NavalRepairWorkSites
         // the tapered shell and the two aft stores. Approach the inner face
         // from the open side aisle ahead of those racks instead. These three
         // supported points retain reach to the logged (1.67,1.11,-5.63) seam.
-        if(!ship.SteamPowered||candidate<0||candidate>=SteamSternBeltCandidateCount||Math.Abs(holeX)<1.0f||holeZ> -5.35f||holeY<.70f||holeY>1.70f)return false;
+        if(!ship.SteamPowered||ship.Bismarck||candidate<0||candidate>=SteamSternBeltCandidateCount||Math.Abs(holeX)<1.0f||holeZ> -5.35f||holeY<.70f||holeY>1.70f)return false;
         float side=holeX<0f?-1f:1f;
         if(candidate==0){x=side*1.70f;y=.825f;z=-4.85f;}
         else if(candidate==1){x=side*1.45f;y=.825f;z=-4.75f;}
@@ -74,12 +75,35 @@ public static class NavalRepairWorkSites
         return true;
     }
     public static float Floor(float preferred,float bottom,int deck){return deck==0?preferred:preferred>.3f?bottom:.825f;}
-    public static bool EndWall(float z){return Math.Abs(z)>BoatDimensions.HalfLength-.3f;}
+    public static bool EndWall(float z,float halfLength=BoatDimensions.HalfLength){return Math.Abs(z)>halfLength-.3f;}
     public static float EndZ(NavalShipDefinition ship,float z)
     {
         // At z=5.05 a full-size capsule's forward shoulder reaches the much
         // narrower z=5.25 outline. Move the steam end-wall post slightly aft;
         // it remains within hand reach of the inner stem face.
-        return (z<0?-1f:1f)*(ship.SteamPowered?4.85f:5.5f);
+        float setback=ship.Bismarck?2.5f/ship.Scale:ship.SteamPowered?1.15f:.5f;
+        return (z<0?-1f:1f)*(ship.HullHalfLength-setback);
+    }
+
+    private static readonly float[] shellAlong={0f,-.8f,.8f,-1.6f,1.6f,-2.4f,2.4f,-3.2f,3.2f};
+    private static readonly float[] shellInward={1.4f,2.25f,3.1f,4f};
+    internal static int BismarckShellStandCount {get{return shellAlong.Length*shellInward.Length;}}
+
+    internal static bool BismarckShellStand(NavalShipDefinition ship,Vector3 hole,int deck,int index,float radius,out Vector3 stand)
+    {
+        float margin=(radius+.22f)/ship.Scale;
+        float length=ship.HullHalfLength-margin;
+        float z=Mathf.Clamp(hole.z+shellAlong[index%shellAlong.Length]/ship.Scale,-length,length);
+        float side=Mathf.Sign(hole.x);
+        float shoulder=Mathf.Min(ship.HullHalfWidth(z-radius/ship.Scale),ship.HullHalfWidth(z+radius/ship.Scale));
+        float room=shoulder-margin;
+        float inward=shellInward[index/shellAlong.Length]/ship.Scale;
+        float x=side*Mathf.Min(room,Mathf.Max(0f,Mathf.Abs(hole.x)-inward));
+        if(Mathf.Abs(z)>ship.HullHalfLength-8f/ship.Scale)
+            x*=Mathf.Clamp01((ship.HullHalfLength-Mathf.Abs(z))*ship.Scale/8f);
+        stand=new Vector3(x,NavalBismarckLayout.Deck(ship,deck),z);
+        if(room<=0f)return false;
+        if(deck!=0||!NavalBismarckLayout.OuterWing(new NavalWalkPoint(hole.x,stand.y,hole.z)))return true;
+        return x*side>=NavalBismarckLayout.InnerSide+margin&&NavalBismarckLayout.WingStandClear(z,hole.z,radius);
     }
 }

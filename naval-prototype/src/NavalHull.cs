@@ -12,6 +12,7 @@ public class NavalHullVoxel : MonoBehaviour
     public float OpeningArea;
     public bool Missing;
     public bool HydraulicShell = true;
+    internal NavalBottomLayer BottomLayer;
     public bool InternalBarrier;
     public bool RepairableEquipment;
     public NavalRepairableMechanism RepairMechanism;
@@ -20,6 +21,7 @@ public class NavalHullVoxel : MonoBehaviour
     public bool RigFabric;
     public bool Flammable;
     public bool Armored;
+    internal bool CapitalTurretRoof;
     // Metal equipment is not necessarily part of the armoured hydraulic shell.
     // Keep its impact treatment independent so gun damage never receives wood scars.
     public bool Metallic;
@@ -40,6 +42,7 @@ public class NavalHullVoxel : MonoBehaviour
     // not need an attached PhysX trigger. Falling structure promotes it to a
     // normal debris collider.
     public bool NonPhysicalDecoration;
+    internal bool BulkheadFurnishing;
     public NavalCargoCollision CargoCollision;
     public bool DamageIndexed;
     internal Vector3 DamageLocalCenter;
@@ -258,6 +261,7 @@ public class NavalHull
     public float SubmergedArea { get; private set; }
     public float Inflow { get; private set; }
     public float OpeningInflow {get;private set;}
+    internal float DoubleBottomInflow {get;private set;}
     private float openingPressure;
     public float OpeningPressure {get{return openingPressure;}}
     public float SubmergedRimHead {get;private set;}
@@ -270,6 +274,7 @@ public class NavalHull
     public float AreaScale {get{return Definition.AreaScale;}}
     public float VolumeScale {get{return Definition.VolumeScale;}}
     public readonly NavalFloodGrid Flood;
+    internal readonly NavalDestroyerBottom DoubleBottom;
     public readonly NavalHullStability Stability;
     public NavalHull():this(NavalShipDefinition.Sloop){}
     public NavalHull(NavalShipDefinition definition)
@@ -281,6 +286,7 @@ public class NavalHull
         Flood=new NavalFloodGrid(12,definition.Bismarck?NavalBismarckLayout.FloodRows:24,width,length,definition.Scale,
             definition.RimY-definition.HoldFloor,definition.DeckCount>2,definition.SteamPowered,customOutline?definition:null);
         Flood.ConfigureStorage(definition);
+        if(definition.Destroyer)DoubleBottom=new NavalDestroyerBottom(this);
         Stability=new NavalHullStability(this);
     }
     public float LeftWater { get { return SideWater(true); } }
@@ -317,7 +323,7 @@ public class NavalHull
             distantCrewFrame=frame;
             var world=NavalTestWorld.Active;
             distantCrew=false;
-            if(world==null||!world.ConvoyMission||world.FleetDetailRequired||this==world.PlayerHull)return false;
+            if(world==null||!world.FleetBattle||world.FleetDetailRequired||this==world.PlayerHull)return false;
             Vector3 delta=Root.position-world.FleetObserverPosition;
             float range=180f+Definition.HullLength*.5f;
             distantCrew=delta.x*delta.x+delta.z*delta.z>range*range;
@@ -633,9 +639,13 @@ public class NavalHull
             return;
         }
         FloodEffectsHidden=NavalFloodVisibilityMath.HideEffects(NavalFloodAppearance.Clearance(boat,ocean));
-        HoleCount = 0; SubmergedArea = 0f; Inflow = 0f;OpeningInflow=0f;openingPressure=0f;SubmergedRimHead=0f;HasActiveLeaks=false;HasRepairDemand=false;
+        HoleCount = 0; SubmergedArea = 0f; Inflow = 0f;OpeningInflow=0f;DoubleBottomInflow=0f;openingPressure=0f;SubmergedRimHead=0f;HasActiveLeaks=false;HasRepairDemand=false;
         int visibleStreams = 0;
-        foreach (NavalHullVoxel voxel in GetDamagedVoxels())
+        var damaged=GetDamagedVoxels();
+        if(DoubleBottom!=null)DoubleBottom.Sample(damaged,boat,ocean);
+        int bottomStreamSlots=DoubleBottom!=null&&DoubleBottom.HasConnectedBays?8:0;
+        int bottomStreams=0;
+        foreach (NavalHullVoxel voxel in damaged)
         {
             voxel.InflowRate=0f;
             if(voxel.Detached||Flood.RowDetached(Flood.RowAt(voxel.LocalCenter.z)))
@@ -649,18 +659,32 @@ public class NavalHull
             HoleCount++;
             if (!voxel.HydraulicShell) continue;
             Vector3 point = boat.TransformPoint(voxel.LocalCenter);
-            int cellIndex = Flood.Index(voxel.LocalCenter.x,voxel.LocalCenter.z);
+            bool innerBottom=voxel.BottomLayer==NavalBottomLayer.Inner;
+            float sea,openingArea,entryZ=voxel.LocalCenter.z;
+            if(innerBottom)
+            {
+                if(!DoubleBottom.TrySupply(voxel,out sea,out openingArea,out entryZ))
+                {
+                    if(voxel.Stream!=null&&voxel.Stream.gameObject.activeSelf)voxel.Stream.gameObject.SetActive(false);
+                    continue;
+                }
+            }
+            else
+            {
+                sea=ocean.Height(point.x,point.z);
+                openingArea=voxel.OpeningArea*AreaScale;
+            }
+            int cellIndex = Flood.Index(voxel.LocalCenter.x,entryZ);
             float internalY = boat.TransformPoint(new Vector3(Flood.X(cellIndex),
                 Floor + Flood.Depth(cellIndex),Flood.Z(cellIndex))).y;
-            float sea = ocean.Height(point.x, point.z);
-            NavalBallastUnit connected=Bilge!=null?Bilge.SeaConnection(voxel):null;
+            NavalBallastUnit connected=!innerBottom&&Bilge!=null?Bilge.SeaConnection(voxel):null;
             if(connected!=null&&!connected.Tank.InnerBroken)
                 internalY=boat.TransformPoint(new Vector3(connected.Tank.X,connected.Floor+NavalBallastLayout.For(Definition).Height/WorldScale*connected.Tank.FillFraction,connected.Tank.Z)).y;
             // Partial submergence of a voxel opening changes its effective wet area.
             Vector3 cellSize=voxel.transform.lossyScale;
             float halfHeight=.5f*(Mathf.Abs(boat.right.y*cellSize.x)+Mathf.Abs(boat.up.y*cellSize.y)+Mathf.Abs(boat.forward.y*cellSize.z));
             float area;
-            float flow = FloodMath.OpeningFlow(voxel.OpeningArea * AreaScale, sea, internalY, point.y, halfHeight, out area);
+            float flow = FloodMath.OpeningFlow(openingArea,sea,internalY,point.y,halfHeight,out area);
             SubmergedArea += area;
             float amount=connected!=null&&!connected.Tank.InnerBroken?
                 (sea>point.y-halfHeight?connected.Tank.FloodFromSea(connected.SeaTarget(boat,sea)):0f):Flood.Add(cellIndex,flow*dt);
@@ -670,14 +694,16 @@ public class NavalHull
             if(NavalLeakPriority.Score(voxel.InflowRate,voxel.LastWetAt,voxel.LastWetFlow,Time.time)>0f)HasRepairDemand=true;
             if(Fire!=null&&amount>.00001f&&(connected==null||connected.Tank.InnerBroken))
             {
-                Vector3 inward=NavalLeakVisualMath.Inward(voxel.LocalCenter,Definition);
+                Vector3 inward=innerBottom?Vector3.up:NavalLeakVisualMath.Inward(voxel.LocalCenter,Definition);
                 Fire.Wash(point,boat.TransformVector(inward),amount/dt);
             }
             Inflow += amount / dt;
-            bool show = !FloodEffectsHidden && amount > 0.00001f && area > 0f && visibleStreams < 32;
+            if(innerBottom)DoubleBottomInflow+=voxel.InflowRate;
+            bool show = !FloodEffectsHidden && amount > 0.00001f && area > 0f &&
+                (innerBottom?bottomStreams<bottomStreamSlots:visibleStreams<32-bottomStreamSlots);
             if (show)
             {
-                visibleStreams++;
+                if(innerBottom)bottomStreams++;else visibleStreams++;
                 if (voxel.Stream == null)
                 {
                     GameObject obj = new GameObject("NavalPrototype_IncomingWater");
@@ -687,7 +713,7 @@ public class NavalHull
                 }
                 voxel.Stream.gameObject.SetActive(true);
                 Vector3 origin = point; origin.y = Mathf.Min(point.y, sea - 0.02f);
-                Vector3 inward = voxel.LocalCenter.y < Floor ? Vector3.up : NavalLeakVisualMath.Inward(voxel.LocalCenter,Definition);
+                Vector3 inward = innerBottom||voxel.LocalCenter.y < Floor ? Vector3.up : NavalLeakVisualMath.Inward(voxel.LocalCenter,Definition);
                 voxel.Stream.Animate(boat.InverseTransformPoint(origin), inward, amount / dt, Time.time);
             }
             else if (voxel.Stream != null) voxel.Stream.gameObject.SetActive(false);

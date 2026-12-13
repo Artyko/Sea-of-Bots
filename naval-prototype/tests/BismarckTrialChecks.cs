@@ -21,17 +21,240 @@ public static class BismarckTrialChecks
             "The hull flood step reaches the last row and conserves water");
     }
 
+    private static void CheckTorpedoWing(NavalShipDefinition ship)
+    {
+        var hull=new NavalHull(ship);
+        var grid=hull.Flood;
+        for(int row=0;row<grid.Rows;row++)
+        for(int col=0;col<grid.Columns;col++)
+        {
+            int i=row*grid.Columns+col;
+            if(NavalBismarckLayout.ProtectedWingRow(row)&&(col==1||col==grid.Columns-3))grid.RightSill[i]=float.PositiveInfinity;
+            if(NavalBismarckLayout.WingTransverseSeal(row,grid.X(i)))grid.ForwardSill[i]=float.PositiveInfinity;
+        }
+        Check(NavalBismarckLayout.HoldLane+NavalBismarckLayout.BulkheadDoorHalf<NavalBismarckLayout.InnerSide,
+            "Passage doors stay entirely inboard of the torpedo wall");
+        int centre=22*grid.Columns+grid.Columns-1;
+        float water=0f;
+        grid.UpdateFloorHeights(0f,-.2f,hull.Floor*ship.Scale,40f);
+        for(int i=0;i<1300;i++){water+=grid.Add(centre,2f);grid.Spread(.02f,1f);}
+        float isolated=0f;
+        for(int row=20;row<=23;row++)for(int col=grid.Columns-2;col<grid.Columns;col++)isolated+=grid.Water[row*grid.Columns+col];
+        Check(isolated>400f&&Math.Abs(isolated-water)<.02f&&Math.Abs(grid.Total-water)<.02f,
+            "An intact torpedo wing contains even high heads and downhill inflow at the reported hit row");
+        int breach=22*grid.Columns+grid.Columns-3;
+        grid.RightSill[breach]=float.NegativeInfinity;
+        for(int i=0;i<100;i++)grid.Spread(.02f,1f);
+        Check(grid.Water[breach]>0f&&Math.Abs(grid.Total-water)<.02f,"Opening the inner wall admits water and conserves volume");
+    }
+
+    private static void CheckWingRepair(NavalShipDefinition ship)
+    {
+        const float radius=.8f;
+        var plateSize=new UnityEngine.Vector3(.35f/ship.Scale,1.45f/ship.Scale,1.49f/ship.Scale);
+        foreach(int side in new[]{-1,1})
+        {
+            foreach(float y in new[]{-.10f,.65f})
+            {
+                var hole=new UnityEngine.Vector3(side*2.9708f,y,9.34f);
+                var aim=NavalRepairAim.BismarckShellPoint(ship,hole,plateSize,ship.HoldFloor);
+                Check(Math.Abs(aim.z-hole.z)<.0001f&&Math.Abs(aim.y-hole.y)<.0001f&&Math.Abs(aim.x)<Math.Abs(hole.x),
+                    "Logged torpedo hit stays at the damaged plate, outside the legacy hull length");
+                UnityEngine.Vector3 stand;
+                Check(NavalRepairWorkSites.BismarckShellStand(ship,hole,0,0,radius,out stand),
+                    "There is a repair stand in the hit compartment");
+                var goal=new NavalWalkPoint(stand.x,stand.y,stand.z);
+                Check(NavalBismarckLayout.LowerWing(goal,ship)&&NavalCrewDeckSafety.Inside(stand.x,stand.z,ship,radius)&&
+                    NavalRepairSite.WithinReach((aim.x-stand.x)*ship.Scale,(aim.y-stand.y)*ship.Scale-NavalRepairAim.HandHeight,(aim.z-stand.z)*ship.Scale),
+                    "A full-size sailor on the lower deck can reach the plate from inside the torpedo wing");
+
+                float gate=NavalBismarckLayout.WingPassageZ(hole.z);
+                var inside=new NavalWalkPoint(side*NavalBismarckLayout.HoldLane,ship.HoldFloor,6f);
+                var route=NavalSupplyRoutes.Plan(inside,goal,ship);
+                bool crossed=false;
+                for(int i=1;i<route.Count;i++)
+                {
+                    if(route[i-1].X*side>NavalBismarckLayout.InnerSide||route[i].X*side<=NavalBismarckLayout.InnerSide)continue;
+                    Check(Math.Abs(route[i-1].Z-gate)<.0001f&&Math.Abs(route[i].Z-gate)<.0001f&&
+                        NavalBismarckLayout.WingGateWaypoint(route[i-1],ship)&&NavalBismarckLayout.WingGateWaypoint(route[i],ship),
+                        "Route crosses only at the door with precise arrival on both sides");
+                    float openLeafEnd=NavalBismarckLayout.InnerSide+(NavalBismarckLayout.WingDoorWidth+radius)/ship.Scale;
+                    Check(route[i].X*side>openLeafEnd&&route[i+1].X*side>openLeafEnd,
+                        "The path turns outside the end of the fully open leaf");
+                    crossed=true;
+                }
+                Check(crossed,"Repair work routes into the hit wing");
+                var adjacent=new NavalWalkPoint(stand.x,stand.y,stand.z-.4f);
+                foreach(var waypoint in NavalSupplyRoutes.Plan(adjacent,goal,ship))
+                    Check(NavalBismarckLayout.LowerWing(waypoint,ship),"Moving within one compartment stays outside the inner wall");
+            }
+        }
+        float cap=ship.HullHalfLength-.01f;
+        var end=new UnityEngine.Vector3(0f,.65f,cap);
+        var endAim=NavalRepairAim.BismarckShellPoint(ship,end,new UnityEngine.Vector3(.1f,.2f,.12f/ship.Scale),ship.HoldFloor);
+        Check(endAim.z<cap&&Math.Abs(endAim.z-cap)*ship.Scale<.2f,"Actual end cap is recognised near the end of the 251 m hull");
+        var seam=new UnityEngine.Vector3(2.97f,.81f,9.34f);
+        var below=NavalRepairAim.BismarckShellPoint(ship,seam,plateSize,ship.HoldFloor);
+        var above=NavalRepairAim.BismarckShellPoint(ship,seam,plateSize,.825f);
+        Check(below.y<.825f-NavalBismarckLayout.DeckThickness(ship,1)&&above.y>.825f,
+            "A shell plate crossing a deck seam is aimed at the exposed opening on either side");
+    }
+
+    private static void CheckSecondaryBattery(NavalShipDefinition ship)
+    {
+        const float radius=.8f;
+        const float shieldRear=2.75f;
+        float shieldEdge=NavalGunStationLayout.ShieldHalfWidth+NavalGunStationLayout.ShieldThickness*.5f;
+        float sweep=(float)Math.Sqrt(shieldRear*shieldRear+shieldEdge*shieldEdge);
+        for(int gun=0;gun<ship.GunCount;gun++)
+        {
+            float side=NavalShipDefinition.GunSide(gun);
+            var mount=ship.GunPosition(gun);
+            var post=ship.GunOperator(gun);
+            Check((mount.x-post.x)*side*ship.Scale>sweep+radius,
+                "The full shield sweep stays clear of the Bismarck gunner and weather-deck passage");
+            Check(NavalCrewDeckSafety.Inside(mount.x,mount.z,ship,shieldEdge)&&
+                NavalCrewDeckSafety.Inside(post.x,post.z,ship,radius),
+                "Mount and full-size operator both fit on the weather deck");
+            float muzzleX=Math.Abs(mount.x)+(ship.GunMuzzleZ*(float)Math.Cos(ship.GunTraverse*Math.PI/180.0)-.7f)/ship.Scale;
+            Check(muzzleX>ship.HullHalfWidth(mount.z),"Both muzzles extend past the belt throughout the working sector");
+            var from=new NavalWalkPoint(side*NavalBismarckLayout.WeatherGunWalkLane,ship.WeatherDeck,8.72f);
+            var destination=new NavalWalkPoint(post.x,post.y,post.z);
+            var route=NavalSupplyRoutes.Plan(from,destination,ship);
+            Check(route.Count>0&&Math.Abs(route[route.Count-1].Z-post.z)<.0001f,"All six posts can be approached along their own side");
+            foreach(var point in route)
+                Check(Math.Abs(point.X)*ship.Scale<=Math.Abs(mount.x)*ship.Scale-sweep-radius,
+                    "The logged approach past the forward secondary turret stays outside the shield envelope");
+        }
+    }
+
+    private static void CheckCrewAndBallast(NavalShipDefinition ship)
+    {
+        int standbyCount=ship.CrewCount-ship.HeavyCrewCount;
+        for(int i=0;i<standbyCount;i++)
+        {
+            var post=NavalShipDefinition.StandbyPost(ship,i);
+            Check(NavalCrewDeckSafety.Inside(post.x,post.z,ship,.8f),"Every standby post accommodates a full-size sailor");
+            for(int j=0;j<i;j++)
+            {
+                var previous=NavalShipDefinition.StandbyPost(ship,j);
+                var delta=(post-previous)*ship.Scale;
+                Check(delta.sqrMagnitude>=2.2f*2.2f,"Expanded roster has independent standby footprints");
+            }
+        }
+
+        var dimensions=NavalBallastLayout.For(ship);
+        float capacity=NavalBallastLayout.Capacity(ship);
+        float baseY=ship.HoldFloor-NavalBallastLayout.BismarckRecess/ship.Scale;
+        float end=dimensions.Z+dimensions.Length*.5f;
+        Check(dimensions.X+dimensions.Width*.5f<Math.Min(ship.HullHalfWidth(end),ship.HullHalfWidth(-end)),
+            "All four tanks fit inside the tapered hull");
+        Check(baseY>ship.DesignWaterline-NavalBismarckLayout.Draft/ship.Scale&&
+            NavalBallastLayout.TankSurface(dimensions.X,dimensions.Z,baseY,ship)<ship.HoldFloor,
+            "Tanks are below the walking deck and above the keel");
+        Check(Math.Abs(capacity-974.4f)<.01f,"Tank capacity follows the full submerged box volume");
+        var hull=new NavalHull(ship);
+        var tanks=new[]{new NavalBallastTank(capacity,-dimensions.X,-dimensions.Z),
+            new NavalBallastTank(capacity,-dimensions.X,dimensions.Z),new NavalBallastTank(capacity,dimensions.X,-dimensions.Z),
+            new NavalBallastTank(capacity,dimensions.X,dimensions.Z)};
+        tanks[0].Receive(600f);
+        tanks[1].Receive(600f);
+        float before=SettledList(ship,tanks,baseY);
+        var trim=new NavalBallastTrim();
+        trim.Update(.05f,before,false,NavalBallastLayout.BismarckHeelEntry,NavalBallastLayout.BismarckHeelStop);
+        Check(trim.WantsTransfer,"Automatic ballast responds to measurable list from sealed tanks alone");
+        float moved=0f;
+        for(int tick=0;tick<600;tick++)
+            moved+=NavalBallastTransfer.Move(hull.Flood,tanks,true,NavalBallastLayout.BismarckTransferRate*.05f);
+        float after=SettledList(ship,tanks,baseY);
+        float total=0f;
+        foreach(var tank in tanks)total+=tank.Water;
+        Check(Math.Abs(total-1200f)<.05f&&Math.Abs(moved-540f)<.05f,"Half a minute of sealed transfer conserves mass");
+        Console.WriteLine("Bismarck port list after 540 m3 transfer: "+before.ToString("F2")+" -> "+after.ToString("F2")+" degrees.");
+        Check(after<before*.3f&&after<NavalBallastLayout.BismarckHeelStop,"Ship-scale transfer materially reduces a settled list");
+    }
+
+    private static float SettledList(NavalShipDefinition ship,NavalBallastTank[] tanks,float baseY)
+    {
+        var stability=ship.CreateStability();
+        for(int frame=0;frame<800;frame++)
+        {
+            var mass=new NavalMassMoments();
+            foreach(var tank in tanks)stability.AddTank(ref mass,tank,ship,baseY);
+            stability.Step(.05f,mass,0f);
+        }
+        return Math.Abs(stability.Angle);
+    }
+
+    private static void CheckDamageControlRoutes(NavalShipDefinition ship)
+    {
+        foreach(int slot in new[]{1,2})
+        {
+            float side=slot==1?1f:-1f,z=NavalBismarckLayout.MainMount(slot).z;
+            var start=new NavalWalkPoint(side*NavalBismarckLayout.WeatherGunWalkLane,ship.WeatherDeck,z-.37f);
+            var goal=new NavalWalkPoint(start.X,start.Y,z+3.1f);
+            var route=NavalSupplyRoutes.Plan(start,goal,ship);
+            int outside=0;
+            foreach(var point in route)
+                if(point.X*side>NavalTurretAccessLayout.GroundDistance(ship,slot)+.2f&&
+                    NavalCrewDeckSafety.Inside(point.X,point.Z,ship,.8f))outside++;
+            Check(outside>=2,"The logged weather-deck route bypasses the raised turret stairs toward the bow");
+            outside=0;
+            foreach(var point in NavalSupplyRoutes.Plan(goal,start,ship))
+                if(point.X*side>NavalTurretAccessLayout.GroundDistance(ship,slot)+.2f&&
+                    NavalCrewDeckSafety.Inside(point.X,point.Z,ship,.8f))outside++;
+            Check(outside>=1,"The return uses the same protected bypass");
+        }
+        var forwardBoards=NavalCargoLayout.Pickup(ship,NavalCargoLayout.Position(ship,7));
+        Check((20.29f-forwardBoards.Z)*ship.Scale<16f&&NavalCrewDeckSafety.Inside(forwardBoards.X,forwardBoards.Z,ship,.8f),
+            "The logged bow hits are close to a physically inboard supply of patch boards");
+        var hullPoint=new UnityEngine.Vector3(.31f,.40f,20.29f);
+        UnityEngine.Vector3 stand;
+        Check(NavalRepairWorkSites.BismarckShellStand(ship,hullPoint,0,3,.8f,out stand)&&
+            NavalCrewDeckSafety.Inside(stand.x,stand.z,ship,.8f),
+            "The recorded bow hit has an inboard candidate clear of the taper");
+    }
+
     public static void Main()
     {
         var ship=NavalShipDefinition.Battleship;
         var novik=NavalShipDefinition.Novik;
+        Check(NavalTestWorld.BismarckTrialDestroyers==3&&NavalTestWorld.BismarckTrialWaves==8,"Trial opposition and increased raid length");
+        int launched=0;
+        for(int attack=0;attack<4;attack++)
+        {
+            int waves=NavalAirRaidMath.WavesToLaunch(true,launched,NavalTestWorld.BismarckTrialWaves);
+            Check(waves==2,"Both waves launch in the same attack");
+            launched+=waves;
+        }
+        Check(launched==NavalTestWorld.BismarckTrialWaves&&NavalAirRaidMath.WavesToLaunch(true,launched,launched)==0&&
+            NavalAirRaidMath.WavesToLaunch(true,launched-1,launched)==1&&NavalAirRaidMath.WavesToLaunch(false,0,launched)==1,
+            "No extra waves at the end and standard raids still launch one at a time");
+        for(int i=1;i<NavalTestWorld.BismarckTrialDestroyers;i++)
+        {
+            var previous=NavalTestWorld.BismarckTrialSpawnOffset(i-1);
+            var next=NavalTestWorld.BismarckTrialSpawnOffset(i);
+            Check(next.x-previous.x>3f*novik.HullLength&&next.z>=1200f,"Destroyers start ahead in separate lanes");
+        }
         Check(ship.HullLength==251f&&ship.HullBeam==36f,"Bismarck world dimensions");
         Check(Math.Abs(novik.HullLength-102.4f)<.001f&&novik.HullBeam==14f,"Novik dimensions stay unchanged");
+        CheckSecondaryBattery(ship);
         CheckFloodStep(ship);
         CheckFloodStep(novik);
+        CheckTorpedoWing(ship);
+        CheckWingRepair(ship);
+        float trim=NavalBismarckLayout.FloodTrimDegrees(2500f*60f/(ship.HullLength*.5f),1f);
+        Check(trim>0f&&trim<1f&&NavalBismarckLayout.FloodTrimDegrees(-500f,1f)<0f,"Trim uses the battleship waterplane and follows the mass distribution");
+        float bridge=NavalRaisedBridge.Center(ship),bruno=NavalCapitalLayout.Mount(ship,1).z;
+        float barrelEnvelope=NavalGunDimensions.Muzzle(NavalGunDimensions.BismarckCalibre)*.74f+
+            NavalBismarckLayout.TurretHouseScale*.22f*ship.Scale+1.6f;
+        Check((bruno-bridge-NavalRaisedBridge.HalfDepth(ship))*ship.Scale>barrelEnvelope,
+            "Bruno's full bore sweep clears the relocated bridge");
         Check(ship.CreateStability().Length==251&&Math.Abs(ship.CreateStability().Bottom-ship.DesignWaterline*ship.Scale+9.3)<.001,
             "Hydrostatic length and draft");
-        Check(ship.CrewCount==28&&ship.CapitalTurretCount==4&&ship.GunCount==6,"Crews and batteries");
+        Check(ship.CrewCount==56&&ship.CapitalTurretCount==4&&ship.GunCount==6,"Crews and batteries");
+        CheckCrewAndBallast(ship);
+        CheckDamageControlRoutes(ship);
         float angle;
         Check(NavalBismarckLayout.SecondaryCalibre==150&&ship.GunRange==NavalMainBatteryMath.MaximumRange&&
             NavalBattleMath.FiringAngle(ship.GunRange,0f,ship.ProjectileSpeed,out angle)&&angle<=NavalGunneryMath.MaximumPitch,
@@ -107,6 +330,10 @@ public static class BismarckTrialChecks
             down.Count>=NavalBismarckDirectorDeck.Steps&&down[down.Count-1].Y==ship.WeatherDeck,"Raised observer cabin has a route in both directions");
         Check(NavalBismarckDirectorDeck.DoorHalf*2f*ship.Scale>1.8f&&NavalBismarckDirectorDeck.RoofHeight-.44f>2.65f,
             "Cabin doorway clears a full-size sailor");
+        Check(NavalBismarckDirectorDeck.RoofWidth>NavalHull.Cell*2f&&NavalBismarckDirectorDeck.RoofDepth>NavalHull.Cell*2f&&
+            Math.Abs((NavalBismarckDirectorDeck.RoofTop(ship)-NavalBismarckDirectorDeck.Floor(ship))*ship.Scale-
+            NavalBismarckDirectorDeck.RoofHeight-NavalBismarckDirectorDeck.RoofThickness*ship.Scale*.5f)<.001f,
+            "The armored roof spans several damage cells and supports the rangefinder mast");
         foreach(int sign in new[]{-1,1})
         {
             float z=sign*100f/ship.Scale;

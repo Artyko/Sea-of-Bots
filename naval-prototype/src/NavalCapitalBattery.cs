@@ -7,7 +7,7 @@ public partial class NavalStations
     {
         public Transform Root,Barrels,DoorHinge,Target;
         public NavalHullVoxel AimCell;
-        public bool AccessRequested;public float DoorAngle,AutoDoorUntil,NextDoorScan;
+        public bool AccessRequested;public float DoorAngle,AutoDoorUntil,PlayerDoorUntil,PlayerHatchUntil,NextDoorScan;
         public NavalRepairableMechanism Mechanism;
         public float Yaw,Pitch,Reload,SecondShot;
         public int Ammo=80,Sequence;
@@ -15,7 +15,14 @@ public partial class NavalStations
         public int TraverseDirection;public float TraverseGoal,TraverseRetry,TraverseLog;
     }
     private CapitalMount[] capitalTurrets;
-    public float EngagementPlanningSpeed {get{return capitalTurrets!=null&&MainBatteryCombatAvailable?Mathf.Sqrt(CapitalRange*9.81f):hull.Definition.Bismarck?Mathf.Sqrt(hull.Definition.GunRange*9.81f):ProjectileSpeed;}}
+    public float EngagementPlanningSpeed
+    {
+        get
+        {
+            if(capitalTurrets!=null&&MainBatteryCombatAvailable)return Mathf.Sqrt(CapitalRange*9.81f);
+            return hull.Definition.Bismarck?Mathf.Sqrt(hull.Definition.GunRange*9.81f):ProjectileSpeed;
+        }
+    }
     private int HeavySideWorking(int side){if(capitalTurrets==null)return 0;int count=0;for(int i=0;i<capitalTurrets.Length;i++)if(MainBatterySlotFunctional(i)&&NavalCapitalLayout.Bears(hull.Definition,i,side==1?-90f:90f))count++;return count;}
     private int CapitalAmmo {get{int count=0;foreach(var t in capitalTurrets)count+=t.Ammo;return count;}}
     private bool CapitalFunctional {get{for(int i=0;i<capitalTurrets.Length;i++)if(MainBatterySlotFunctional(i))return true;return false;}}
@@ -48,11 +55,17 @@ public partial class NavalStations
             ArmoredDecoration(t.Root,armor,new Vector3(0,.12f,.33f),new Vector3(.84f,.16f,.06f),true);
             ArmoredDecoration(t.Root,armor,new Vector3(0,.48f,.33f),new Vector3(.84f,.12f,.06f),true);
             foreach(float x in new float[]{-.37f,0,.37f})ArmoredDecoration(t.Root,armor,new Vector3(x,.31f,.33f),new Vector3(x==0?.12f:.10f,.22f,.06f),true);
+            int roofFirst=hull.Voxels.Count;
             ArmoredDecoration(t.Root,accent,new Vector3(0,.57f,0),new Vector3(.88f,.06f,.76f),true);
+            // Only the primary roof and casing enclose the gun. Raised trim
+            // and outer roof layers can be torn off above intact armour.
+            var functionalCells=hull.Voxels.GetRange(first,hull.Voxels.Count-first);
             ArmoredDecoration(t.Root,armor,new Vector3(0,.615f,-.025f),new Vector3(.79f,.035f,.68f),true);
             if(hull.Definition.Bismarck)
-            {
                 ArmoredDecoration(t.Root,armor,new Vector3(0,.648f,-.06f),new Vector3(.66f,.04f,.59f),true);
+            for(int i=roofFirst;i<hull.Voxels.Count;i++)hull.Voxels[i].CapitalTurretRoof=true;
+            if(hull.Definition.Bismarck)
+            {
                 for(int side=-1;side<=1;side+=2)
                 {
                     ArmoredDecoration(t.Root,armor,new Vector3(side*.405f,.44f,-.24f),new Vector3(.145f,.12f,.25f),true);
@@ -65,12 +78,14 @@ public partial class NavalStations
             t.Barrels=new GameObject("Twin "+CapitalCalibre+" mm barrels").transform;t.Barrels.SetParent(t.Root,false);t.Barrels.localPosition=new Vector3(0,NavalTurretAccessLayout.BarrelAxis,.22f);
             t.Barrels.localScale=Vector3.one/houseScale;
             for(int tube=-1;tube<=1;tube+=2){
+                int breechFirst=hull.Voxels.Count;
                 ArmoredDecoration(t.Barrels,armor,new Vector3(tube*CapitalTubeSpacing,0,.10f),new Vector3(.23f,.23f,.19f),true);
-                CalibratedTube(t.Barrels,armor,accent,CapitalCalibre,hull.WorldScale,tube*CapitalTubeSpacing,CapitalBarrelLengthScale);
+                for(int i=breechFirst;i<hull.Voxels.Count;i++)functionalCells.Add(hull.Voxels[i]);
+                CalibratedTube(t.Barrels,armor,accent,CapitalCalibre,hull.WorldScale,tube*CapitalTubeSpacing,CapitalBarrelLengthScale,functionalCells);
             }
+            var cells=hull.Voxels.GetRange(first,hull.Voxels.Count-first);
             if(!hull.Definition.Bismarck)BuildCapitalAccessSteps(slot,armor,accent);
-            var cells=new List<NavalHullVoxel>();for(int i=first;i<hull.Voxels.Count;i++)cells.Add(hull.Voxels[i]);
-            t.Mechanism=new NavalRepairableMechanism(hull,cells,false,true,CapitalCalibre+" mm / "+NavalCapitalLayout.Name(hull.Definition,slot),false,true);
+            t.Mechanism=new NavalRepairableMechanism(hull,cells,false,true,CapitalCalibre+" mm / "+NavalCapitalLayout.Name(hull.Definition,slot),false,true,functionalMembers:functionalCells);
             t.Mechanism.RepairPoint=NavalCapitalLayout.ServicePoint(hull.Definition,slot);
             BuildCapitalDoor(t,slot,armor,accent);
             if(hull.Definition.Bismarck)BuildCapitalAccessSteps(slot,armor,accent);
@@ -156,7 +171,7 @@ public partial class NavalStations
             targetVelocity=preferredVelocity;target=SelectWeaponTarget(-1,slot,preferredTarget,ref targetVelocity);
             var victim=ForShip(target);Vector3 relative=targetVelocity-FiringPlatformVelocity();
             bool withinSearch=target!=null&&TargetInsideSearchRange(target,targetVelocity,CapitalRange);
-            var t=capitalTurrets[slot];if(t.AccessRequested||Time.time<t.AutoDoorUntil||t.DoorAngle>.1f||!t.Ready||!MainBatterySlotFunctional(slot)||t.Ammo<=0){CapitalState(t,slot,t.AccessRequested||t.DoorAngle>.1f?"crew access":!t.Ready?"no seated operator":t.Ammo<=0?"empty":"damaged or automatic access");continue;}
+            var t=capitalTurrets[slot];if(t.AccessRequested||Time.time<t.AutoDoorUntil||Time.time<t.PlayerDoorUntil||t.DoorAngle>.1f||!t.Ready||!MainBatterySlotFunctional(slot)||t.Ammo<=0){CapitalState(t,slot,t.AccessRequested||t.DoorAngle>.1f?"crew access":!t.Ready?"no seated operator":t.Ammo<=0?"empty":"damaged or automatic access");continue;}
             float hoist=SteamPlant!=null?SteamPlant.AuxiliaryFactor:1f;t.Reload=Mathf.Max(0,t.Reload-dt*hoist);
             if(t.Target!=target){t.Target=target;t.AimCell=null;t.SecondShot=0;t.TraverseDirection=0;t.TraverseRetry=0;}
             bool secondPending=t.SecondShot>0f;

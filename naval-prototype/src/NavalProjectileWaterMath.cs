@@ -21,6 +21,8 @@ public static class NavalProjectileWaterMath
     public const float HeavyRifledTravel=10f;
     public static float TravelLimit(float projectilePower)
     {return projectilePower>2f?HeavyRifledTravel:projectilePower>1.05f?RifledTravel:MaxTravel;}
+    internal static float TravelLimitAfterPerforation(float projectilePower,float seaTravelAtEntry,bool inTargetHull)
+    {return TravelLimit(projectilePower)+(inTargetHull?Math.Max(0f,seaTravelAtEntry):0f);}
     public const float EntrySpeedScale=0.46f;
     public static float Damping(float dt){return (float)Math.Exp(-5.5f*Math.Max(0f,dt));}
     public static float Damping(float dt,float projectilePower)

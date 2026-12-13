@@ -27,6 +27,14 @@ class CannonImpactChecks
         Check(DeckCells(0f,0.25f,0f,radius*NavalProjectileWaterMath.DamageRadiusScale)<centre,"Underwater attenuation preserved");
         Check(NavalCannonImpactMath.InsetFraction(0f)==0f,"Inside-cell impact has no invalid direction");
         Check(NavalCannonImpactMath.InsetFraction(0.05f)==1f,"Inset never crosses voxel centre");
-        Console.WriteLine("PASS: invalid initial contacts, compact deck cluster ("+centre+"/"+edge+"/"+corner+"), underwater attenuation.");
+        Check(NavalCannonImpactMath.PassesThroughCrew(true,true),"Armor-piercing shells continue after striking a sailor");
+        Check(!NavalCannonImpactMath.PassesThroughCrew(false,true),"An ordinary round retains its crew impact behavior");
+        Check(!NavalCannonImpactMath.PassesThroughCrew(true,false),"A solid obstruction remains a normal AP contact");
+        float wornPlate=NavalArmorMath.BreakWear-.06f;
+        Check(!NavalArmorMath.Penetrates(wornPlate,NavalArmorMath.RicochetWear(1.7f,wornPlate)),
+            "A shallow hit can mark worn armour without making a hole");
+        Check(!NavalArmorMath.Penetrates(wornPlate,0f)&&NavalArmorMath.Penetrates(wornPlate,.10f),
+            "Zero crash penetration leaves worn armor intact, while sufficient shell penetration still opens it");
+        Console.WriteLine("PASS: compact deck cluster ("+centre+"/"+edge+"/"+corner+"), underwater attenuation and armor wear limits.");
     }
 }

@@ -15,10 +15,10 @@ public sealed class NavalBattleTelemetry : MonoBehaviour
  private void Update()
  {
   var world=NavalTestWorld.Active;bool active=world!=null&&world.SimulationActive&&Time.timeScale>0;
-  if(active&&world.ConvoyMission){if(nativeProfile==null)nativeProfile=new NavalNativeFrameProfile();nativeProfile.Capture();if(loopProfile==null)loopProfile=new NavalLoopFrameProfile();loopProfile.CaptureFrame();}
+  if(active&&world.FleetBattle){if(nativeProfile==null)nativeProfile=new NavalNativeFrameProfile();nativeProfile.Capture();if(loopProfile==null)loopProfile=new NavalLoopFrameProfile();loopProfile.CaptureFrame();}
   if(active){
    elapsed+=Time.unscaledDeltaTime;frames++;frameTimes.Add(Time.unscaledDeltaTime*1000f);
-   bool fight=world.ConvoyMission&&!world.ConvoyBattleFinished&&world.EnemyBoat!=null;
+   bool fight=world.BismarckTrial?!world.BismarckTrialComplete:world.ConvoyMission&&!world.ConvoyBattleFinished&&world.EnemyBoat!=null;
    if(fight&&battleTimingStarted){battleSeconds+=Time.unscaledDeltaTime;battleFrames++;}
    // The first eligible Update can include the synchronous fleet construction frame.
    // Every subsequent combat frame counts, including stalls.
@@ -28,15 +28,15 @@ public sealed class NavalBattleTelemetry : MonoBehaviour
     float p95=frameTimes[Mathf.CeilToInt(frameTimes.Count*.95f)-1];
     var own=world.PlayerHull;var other=world.EnemyBoat!=null?world.EnemyBoat.GetComponent<NavalRamDamage>():null;
     int activeHulls=0,descendingHulls=0;
-    if(world.ConvoyMission)
+    if(world.FleetBattle)
         foreach(var member in world.ConvoyHulls())
             if(member!=null)
             {
                 if(member.Sunk)descendingHulls++;
                 else activeHulls++;
             }
-    Debug.Log("[NavalPrototype] Performance v498: era="+NavalSessionSettings.Era+" mission="+(world.AirRaidMission?"airraid":world.ConvoyMission?"convoy7":"duel")+" ships="+(own!=null?own.Definition.Name:"none")+"/"+(other!=null?other.Hull.Definition.Name:"none")+
-     (world.ConvoyMission?" active_hulls="+activeHulls+" sinking_hulls="+descendingHulls:"")+
+    Debug.Log("[NavalPrototype] Performance v513: era="+NavalSessionSettings.Era+" mission="+(world.BismarckTrial?"bismarck4":world.AirRaidMission?"airraid":world.ConvoyMission?"convoy7":"duel")+" ships="+(own!=null?own.Definition.Name:"none")+"/"+(other!=null?other.Hull.Definition.Name:"none")+
+     (world.FleetBattle?" active_hulls="+activeHulls+" sinking_hulls="+descendingHulls:"")+
      " fps="+(frames/elapsed).ToString("F1")+
      (battleFrames>0?" battle_avg_fps="+(battleFrames/battleSeconds).ToString("F1")+" battle_sample_s="+battleSeconds.ToString("F1"):"")+
      " fixed_step_ms="+(Time.fixedDeltaTime*1000f).ToString("F2")+" fixed_steps_per_frame="+((float)fixedSteps/Mathf.Max(1,frames)).ToString("F2")+" frame_ms="+(elapsed*1000f/Mathf.Max(1,frames)).ToString("F2")+" p95_ms="+p95.ToString("F2")+" cpu_ms avg/frame / max single call / max sampled frame (inclusive): "+NavalPerformance.AutoReport());
@@ -44,7 +44,7 @@ public sealed class NavalBattleTelemetry : MonoBehaviour
     if(loopProfile!=null)Debug.Log("[NavalPrototype] Unity loop average ms/frame: "+loopProfile.Report());
     if(nativeProfile!=null)Debug.Log("[NavalPrototype] Native frame average ms: "+nativeProfile.Report());
     Debug.Log("[NavalPrototype] Support cache: "+NavalPhysicsQueries.ConsumeDiagnostics());
-    if(world.ConvoyMission){
+    if(world.FleetBattle){
      Debug.Log("[NavalPrototype] Crew route scheduling: "+NavalRepairSailor.ConsumeDistantRouteStats());
      foreach(var member in world.ConvoyHulls())LogShip(member);
     }
@@ -62,9 +62,10 @@ public sealed class NavalBattleTelemetry : MonoBehaviour
   if(hull.PhysicsBody!=null)Debug.Log("[NavalPrototype] Compound shapes: ship="+hull.Root.name+" "+hull.PhysicsBody.ShapeDiagnostics);
   var steam=hull.Root.GetComponent<NavalSteamPlant>();if(steam!=null)Debug.Log("[NavalPrototype] Steam plant: ship="+hull.Root.name+" "+steam.Diagnostics);
   if(hull.Fire!=null)Debug.Log("[NavalPrototype] Fire visuals: ship="+hull.Root.name+" "+hull.Fire.VisualDiagnostics);
-  if(hull.Definition.Destroyer)Debug.Log("[NavalPrototype] Open gun attack: ship="+hull.Root.name+" "+controls.GunAttackDiagnostics);
+  if(hull.Definition.Destroyer||hull.Definition.Bismarck)Debug.Log("[NavalPrototype] Open gun attack: ship="+hull.Root.name+" "+controls.GunAttackDiagnostics);
   if(controls.AirDefense!=null)Debug.Log("[NavalPrototype] AA state: ship="+hull.Root.name+controls.AirDefense.Diagnostics);
  if(hull.Definition.Bismarck)Debug.Log("[NavalPrototype] Rangefinder: ship="+hull.Root.name+" observer="+controls.BismarckObserverReady+" optics="+controls.BismarckOpticsManned);
+  if(hull.Definition.Bismarck&&hull.Watertight!=null)Debug.Log("[NavalPrototype] Bismarck flood compartments: ship="+hull.Root.name+" "+hull.Watertight.BismarckFloodDiagnostics());
   if(controls.Torpedoes!=null)Debug.Log("[NavalPrototype] Torpedo battery: ship="+hull.Root.name+" "+controls.Torpedoes.Diagnostics);
   if(controls.HasMainBattery)Debug.Log("[NavalPrototype] Main battery state: ship="+hull.Root.name+" "+controls.MainBatteryDiagnostics);
   Debug.Log("[NavalPrototype] Combat state: ship="+hull.Root.name+" guns="+controls.WorkingGuns+"/"+controls.GunCount+" heel_inhibited="+controls.HeelInhibitedGuns+
@@ -74,6 +75,8 @@ public sealed class NavalBattleTelemetry : MonoBehaviour
    " accepted_m3s="+hull.OpeningInflow.ToString("F3")+" pressure_m3s="+hull.OpeningPressure.ToString("F3")+
    " rim_head_m="+hull.SubmergedRimHead.ToString("F3")+" roll="+NavalHullStability.Roll(hull.Root).ToString("F1")+
    " pitch_deg="+(Mathf.Atan2(-hull.Root.forward.y,hull.Root.up.y)*Mathf.Rad2Deg).ToString("F1"));
+  if(hull.DoubleBottom!=null)Debug.Log("[NavalPrototype] Double-bottom flooding: ship="+hull.Root.name+hull.DoubleBottom.Diagnostics+
+   " hold_inflow_m3s="+hull.DoubleBottomInflow.ToString("F3"));
  }
  private void OnDisable(){NavalPerformance.AutoFrame(false);NavalPerformance.AutoReport();}
 }

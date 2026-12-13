@@ -51,7 +51,8 @@ public static class NavalBallastWall
     public static int Faces(NavalShipDefinition ship,float tankX,float x,float y,float z,float sx,float sy,float sz,float floor)
     {
         NavalBallastLayout.Dimensions d=NavalBallastLayout.For(ship);
-        float top=NavalBallastLayout.Surface(tankX,z,floor,ship),height=d.Height/ship.Scale;
+        float top=ship.Bismarck?NavalBallastLayout.TankSurface(tankX,z,floor,ship):NavalBallastLayout.Surface(tankX,z,floor,ship);
+        float height=d.Height/ship.Scale;
         if(y>floor+height+.001f)return 0;
         bool outside=Math.Abs(x)+sx*.5f>=Math.Abs(tankX)+d.Width*.5f-.01f;
         bool inside=Math.Abs(x)-sx*.5f<=Math.Abs(tankX)-d.Width*.5f+.01f||y+sy*.5f>=top-.01f||
@@ -104,7 +105,7 @@ public sealed class NavalBallastTrim
     public bool WantsTransfer {get{return balancing&&Cooldown<=0;}}
     public static bool AllowsTransfer(bool activeLeaks,float inflow,bool urgent)
     {return !activeLeaks&&(inflow<.02f||urgent);}
-    public void Update(float dt,float heel,bool urgent=false)
+    public void Update(float dt,float heel,bool urgent=false,float entry=6f,float stop=3f)
     {
         dt=Math.Max(0,dt);Cooldown=Math.Max(0,Cooldown-dt);
         if(urgent&&!wasUrgent){Cooldown=0;Ineffective=false;trial=false;filtered=heel;}
@@ -112,12 +113,12 @@ public sealed class NavalBallastTrim
         if(!initialized){filtered=heel;initialized=true;}
         filtered+=(heel-filtered)*(1f-(float)Math.Exp(-dt/2.5f));
         // Hysteresis keeps waves around the entry threshold from cancelling every trial.
-        if(Math.Abs(filtered)<3)balancing=false;
-        else if(Math.Abs(filtered)>6||urgent&&Math.Abs(filtered)>3)balancing=true;
+        if(Math.Abs(filtered)<stop)balancing=false;
+        else if(Math.Abs(filtered)>entry||urgent&&Math.Abs(filtered)>stop)balancing=true;
         if(Cooldown>0&&(filtered*cooldownHeel<0||Math.Abs(filtered-cooldownHeel)>4))
         {Cooldown=0;Ineffective=false;}
     }
-    public void Observe(float dt,float amount,bool attempting)
+    public void Observe(float dt,float amount,bool attempting,float stop=3f)
     {
         dt=Math.Max(0,dt);
         if(!attempting||Cooldown>0){trial=false;elapsed=moved=windowSum=windowTime=0;return;}
@@ -128,7 +129,7 @@ public sealed class NavalBallastTrim
         elapsed+=dt;windowTime+=dt;windowSum+=Math.Abs(filtered)*dt;
         if(elapsed<12)return;
         float mean=windowSum/Math.Max(.001f,windowTime);
-        if(moved<.5f||baseline-mean<.15f&&mean>3f)
+        if(moved<.5f||baseline-mean<Math.Min(.15f,stop*.05f)&&mean>stop)
         {Cooldown=12;cooldownHeel=filtered;Ineffective=true;trial=false;}
         else {baseline=mean;elapsed=moved=windowSum=windowTime=0;}
     }
@@ -176,6 +177,8 @@ public static class NavalBallastLayout
     public const float X=2.45f,Z=3f,Width=.8f,Length=4.4f,Height=1.2f;
     public const float RampRun=1.8f;
     public const int Steps=6;
+    internal const float BismarckRecess=3.15f,BismarckTransferRate=18f,BismarckDrainRate=9f;
+    internal const float BismarckHeelEntry=1f,BismarckHeelStop=.5f,BismarckPitchEntry=.25f,BismarckPitchStop=.10f;
     public struct Dimensions
     {
         public float X,Z,Width,Length,Height,RampRun;public int Steps;
@@ -186,7 +189,10 @@ public static class NavalBallastLayout
     // The ironclad uses low double-bottom wing tanks fitted inside its tapered
     // shell.  The sailing layout is intentionally retained verbatim.
     public static Dimensions For(NavalShipDefinition ship)
-    {return ship.Destroyer?new Dimensions(5.8f/ship.Scale,14f/ship.Scale,1.8f/ship.Scale,18f/ship.Scale,1.2f,.8f,5):ship.SteamPowered?new Dimensions(1.70f,3.55f,.40f,.90f,1.35f,.80f,5):new Dimensions(X,Z,Width,Length,Height,RampRun,Steps);}
+    {
+        if(ship.Bismarck)return new Dimensions(13.7f/ship.Scale,49f/ship.Scale,5.8f/ship.Scale,60f/ship.Scale,2.8f,0f,0);
+        return ship.Destroyer?new Dimensions(5.8f/ship.Scale,14f/ship.Scale,1.8f/ship.Scale,18f/ship.Scale,1.2f,.8f,5):ship.SteamPowered?new Dimensions(1.70f,3.55f,.40f,.90f,1.35f,.80f,5):new Dimensions(X,Z,Width,Length,Height,RampRun,Steps);
+    }
     public static float InnerZ {get{return Z-Length*.5f;}}
     public static float Capacity(float scale)
     {return Width*Height*(Length-RampRun/scale*(Steps-1f)/(2f*Steps))*scale*scale;}
@@ -197,7 +203,11 @@ public static class NavalBallastLayout
         return floor+Height*step/(Steps*scale);
     }
     public static float Capacity(NavalShipDefinition ship)
-    {Dimensions d=For(ship);return d.Width*d.Height*(d.Length-d.RampRun/ship.Scale*(d.Steps-1f)/(2f*d.Steps))*ship.Scale*ship.Scale;}
+    {
+        Dimensions d=For(ship);
+        float rampLoss=d.Steps>0?d.RampRun/ship.Scale*(d.Steps-1f)/(2f*d.Steps):0f;
+        return d.Width*d.Height*(d.Length-rampLoss)*ship.Scale*ship.Scale;
+    }
     public static float Surface(float x,float z,float floor,NavalShipDefinition ship)
     {
         if(ship.Destroyer)return ship.HoldFloor; // reservoirs lie under the walking floor
@@ -208,6 +218,7 @@ public static class NavalBallastLayout
     {
         if(ship.Destroyer)return ship.HoldFloor;
         Dimensions d=For(ship);if(Math.Abs(x)<d.X-d.Width*.5f||Math.Abs(x)>d.X+d.Width*.5f||Math.Abs(z)<d.InnerZ||Math.Abs(z)>d.Z+d.Length*.5f)return floor;
+        if(d.Steps==0)return floor+d.Height/ship.Scale;
         int step=Math.Max(1,Math.Min(d.Steps,1+(int)((Math.Abs(z)-d.InnerZ)/(d.RampRun/ship.Scale/d.Steps))));
         return floor+d.Height*step/(d.Steps*ship.Scale);
     }

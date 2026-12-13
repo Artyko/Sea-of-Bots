@@ -33,6 +33,10 @@ class ProjectileWaterChecks
         Check(NavalProjectileWaterMath.TravelLimit(5.2f)==NavalProjectileWaterMath.HeavyRifledTravel&&NavalProjectileWaterMath.HeavyRifledTravel==10f,"Main-calibre shell has a distinct deep underwater path");
         Check(Travel(.008f,55f,1.55f)>6f,"Casemate shell reaches its expanded range under drag");
         Check(Travel(.008f,105f,5.2f)>9.5f,"Main-calibre shell reaches its expanded range under drag");
+        Check(Math.Abs(NavalProjectileWaterMath.TravelLimitAfterPerforation(17f,8.3f,true)-18.3f)<.001f,
+            "The 460 mm hit after 8.3 m in the sea can still travel through floodwater beyond the perforated plate");
+        Check(NavalProjectileWaterMath.TravelLimitAfterPerforation(17f,8.3f,false)==10f,
+            "Leaving the perforated hull does not extend open-water reach");
         Check(NavalProjectileWaterMath.Damping(.1f,1.2f)>NavalProjectileWaterMath.Damping(.1f,1f),"Modern pointed shell loses speed more slowly underwater");
         Console.WriteLine("PASS: underwater attenuation, drag and typical travel "+travel.ToString("F2")+" m.");
     }

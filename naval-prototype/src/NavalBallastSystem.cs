@@ -37,6 +37,8 @@ public sealed class NavalBallastUnit
     {
         Vector3 p=opening.LocalCenter;
         NavalBallastLayout.Dimensions d=NavalBallastLayout.For(hull.Definition);
+        if(hull.Definition.Bismarck&&Mathf.Abs(Mathf.Abs(p.x)-(Mathf.Abs(Tank.X)+d.Width*.5f))>
+            .2f/hull.WorldScale+Mathf.Abs(opening.transform.localScale.x)*.5f)return false;
         return p.x*Tank.X>0&&Mathf.Abs(p.x)>=Mathf.Abs(Tank.X)+d.Width*.5f-.15f&&Mathf.Abs(p.z-Tank.Z)<=d.Length*.5f+.15f&&
             p.y>=Floor-.15f&&p.y<=NavalBallastLayout.TankSurface(Tank.X,p.z,Floor,hull.Definition)+.15f;
     }
@@ -80,13 +82,13 @@ public partial class NavalBilgeSystem
     public float BallastFloor(int index){return ballast[index].Floor;}
     public float BallastVolume {get{float total=0;foreach(NavalBallastUnit u in ballast)if(!hull.Flood.RowDetached(hull.Flood.RowAt(u.Tank.Z)))total+=u.Tank.Total;return total;}}
     public float BallastSide(bool port)
-    {float total=0;foreach(NavalBallastUnit u in ballast){if((u.Tank.X<0)==port)total+=u.Tank.Water;total+=u.Tank.SpillPending*.5f;}return total;}
-    public float BallastLongitudinalMoment {get{float total=0;foreach(NavalBallastUnit u in ballast)if(!hull.Flood.RowDetached(hull.Flood.RowAt(u.Tank.Z)))total+=u.Tank.Total*u.Tank.Z/(BoatDimensions.HoldLength*.5f);return total;}}
+    {float total=0;foreach(NavalBallastUnit u in ballast){if(hull.Flood.RowDetached(hull.Flood.RowAt(u.Tank.Z)))continue;if((u.Tank.X<0)==port)total+=u.Tank.Water;total+=u.Tank.SpillPending*.5f;}return total;}
+    public float BallastLongitudinalMoment {get{float total=0;float halfLength=hull.Definition.Bismarck?hull.Flood.Length*.5f:BoatDimensions.HoldLength*.5f;foreach(NavalBallastUnit u in ballast)if(!hull.Flood.RowDetached(hull.Flood.RowAt(u.Tank.Z)))total+=u.Tank.Total*u.Tank.Z/halfLength;return total;}}
     private void BuildBallast(Material wood,Material trim,Material metal)
     {
         int decks=hull.Definition.SteamPowered?1:hull.Definition.MaintenanceDeckCount;
         transferTanks=new NavalBallastTank[4*decks];
-        float recess=hull.Definition.Bismarck?1.65f:hull.Definition.Destroyer?1.4f:0f;
+        float recess=hull.Definition.Bismarck?NavalBallastLayout.BismarckRecess:hull.Definition.Destroyer?1.4f:0f;
         for(int deck=0;deck<decks;deck++)BuildBallastDeck(hull.Definition.SteamPowered?metal:wood,trim,hull.Definition.MaintenanceFloor(deck)-recess/hull.WorldScale);
     }
     private void BuildBallastDeck(Material wood,Material trim,float floor)
@@ -98,14 +100,26 @@ public partial class NavalBilgeSystem
         {
             float x=side*d.X,z=end*d.Z;int first=hull.Voxels.Count;
             float bodyZ=end*(d.InnerZ+run+bodyLength*.5f);
-            hull.AddDecorationBox(transform,wood,new Vector3(x,floor+height*.5f,bodyZ),new Vector3(d.Width,height,bodyLength),true);
-            for(int step=0;step<d.Steps;step++)
+            if(hull.Definition.Bismarck)
             {
-                float rise=height*(step+1)/d.Steps;
-                float stepZ=end*(d.InnerZ+(step+.5f)*run/d.Steps);
-                hull.AddDecorationBox(transform,trim,new Vector3(x,floor+rise*.5f,stepZ),new Vector3(d.Width,rise,run/d.Steps),true);
+                const int sections=20;
+                float bayLength=d.Length/sections;
+                for(int bay=0;bay<sections;bay++)
+                for(int half=-1;half<=1;half+=2)
+                    hull.AddVoxel(transform,wood,new Vector3(x+half*d.Width*.25f,floor+height*.5f,z-d.Length*.5f+(bay+.5f)*bayLength),
+                        new Vector3(d.Width*.5f,height,bayLength),false,true);
             }
-            for(int band=-1;band<=1;band++)hull.AddDecorationBox(transform,trim,new Vector3(x,floor+height+.006f,bodyZ+band*bodyLength*.3f),new Vector3(d.Width,.012f,.08f),true);
+            else
+            {
+                hull.AddDecorationBox(transform,wood,new Vector3(x,floor+height*.5f,bodyZ),new Vector3(d.Width,height,bodyLength),true);
+                for(int step=0;step<d.Steps;step++)
+                {
+                    float rise=height*(step+1)/d.Steps;
+                    float stepZ=end*(d.InnerZ+(step+.5f)*run/d.Steps);
+                    hull.AddDecorationBox(transform,trim,new Vector3(x,floor+rise*.5f,stepZ),new Vector3(d.Width,rise,run/d.Steps),true);
+                }
+                for(int band=-1;band<=1;band++)hull.AddDecorationBox(transform,trim,new Vector3(x,floor+height+.006f,bodyZ+band*bodyLength*.3f),new Vector3(d.Width,.012f,.08f),true);
+            }
             if(hull.Definition.SteamPowered)for(int cell=first;cell<hull.Voxels.Count;cell++){hull.Voxels[cell].Metallic=true;hull.Voxels[cell].Flammable=false;}
             var tank=new NavalBallastTank(NavalBallastLayout.Capacity(hull.Definition),x,z);
             transferTanks[ballast.Count]=tank;ballast.Add(new NavalBallastUnit(hull,tank,first,floor));
@@ -130,6 +144,7 @@ public partial class NavalBilgeSystem
         bool heavyPort=hull.LeftWater>hull.RightWater;
         for(int pass=0;pass<2;pass++)foreach(NavalBallastUnit u in ballast)
         {
+            if(hull.Flood.RowDetached(hull.Flood.RowAt(u.Tank.Z)))continue;
             if(((u.Tank.X<0)==heavyPort)!=(pass==0))continue;
             removed+=u.Tank.Drain(amount-removed);if(removed>=amount)return removed;
         }

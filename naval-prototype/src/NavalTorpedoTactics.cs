@@ -3,7 +3,7 @@ public sealed class NavalTorpedoTactics {
  public string Phase="inactive";
  private float withdrawUntil;private int side=1;private bool attackSideChosen;private float seenLaunch;private float finishSalvoAt;private bool closingForLaunch=true;
  public bool HoldingLaunchCourse {get{return Phase=="launch window";}}
- public bool Course(Transform own,NavalHull h,NavalStations stations,Transform target,Vector3 velocity,bool retreat,ref float throttle,out Vector3 course){Phase="inactive";course=own.forward;var battery=stations.Torpedoes;if(battery==null||!battery.HasCombatPotential||retreat||h.CombatCritical||stations.RescueStop)return false;Vector3 delta=target.position-own.position;delta.y=0;float distance=delta.magnitude;var world=NavalTestWorld.Active;bool convoy=world!=null&&world.ConvoyMission;
+ public bool Course(Transform own,NavalHull h,NavalStations stations,Transform target,Vector3 velocity,bool retreat,ref float throttle,out Vector3 course){Phase="inactive";course=own.forward;var battery=stations.Torpedoes;if(battery==null||!battery.HasCombatPotential||retreat||h.CombatCritical||stations.RescueStop)return false;Vector3 delta=target.position-own.position;delta.y=0;float distance=delta.magnitude;var world=NavalTestWorld.Active;bool convoy=world!=null&&world.FleetBattle;
   if(battery.LastLaunch>seenLaunch){
    seenLaunch=battery.LastLaunch;
    if(finishSalvoAt<=0)finishSalvoAt=Time.time+(battery.SalvoStyle==NavalTorpedoSalvoMath.SequentialFan?5f:3f);
@@ -13,9 +13,9 @@ public sealed class NavalTorpedoTactics {
    finishSalvoAt=0;withdrawUntil=Time.time+(convoy?12f:22f);closingForLaunch=true;attackSideChosen=false;battery.LaunchWindowUntil=0;
   }
   if(Time.time<withdrawUntil){Phase="withdraw after launch";throttle=1;course=Quaternion.Euler(0,side*35,0)*(-delta);return true;}
-  if(!attackSideChosen&&Time.time>=withdrawUntil){attackSideChosen=true;battery.StartAttack();side=Vector3.Cross(own.forward,delta).y<0?-1:1;var mission=NavalTestWorld.Active;int formation=mission!=null&&mission.ConvoyMission?mission.InterceptorLane(own):0;if(Mathf.Abs(formation)==1)side=formation;battery.SalvoStyle=NavalTorpedoSalvoMath.AttackStyle(Random.value,battery.Rounds,distance);battery.PreferredLaunchDistance=NavalTorpedoSalvoMath.LaunchDistance(battery.SalvoStyle,Random.value);
+  if(!attackSideChosen&&Time.time>=withdrawUntil){attackSideChosen=true;battery.StartAttack();side=Vector3.Cross(own.forward,delta).y<0?-1:1;var mission=NavalTestWorld.Active;int formation=mission!=null&&mission.FleetBattle?mission.InterceptorLane(own):0;if(Mathf.Abs(formation)==1)side=formation;battery.SalvoStyle=NavalTorpedoSalvoMath.AttackStyle(Random.value,battery.Rounds,distance);battery.PreferredLaunchDistance=NavalTorpedoSalvoMath.LaunchDistance(battery.SalvoStyle,Random.value);
    Debug.Log("[NavalPrototype] Torpedo attack plan: ship="+own.name+" style="+battery.SalvoStyle+" distance="+battery.PreferredLaunchDistance.ToString("F0")+" side="+side);}
-  int lane=world!=null&&world.ConvoyMission?world.InterceptorLane(own):0;
+  int lane=world!=null&&world.FleetBattle?world.InterceptorLane(own):0;
   float lead;if(!NavalTorpedoMath.Lead(delta.x,delta.z,velocity.x,velocity.z,out lead))lead=distance/NavalTorpedoMath.Speed;
   Vector3 intercept=delta+velocity*lead;intercept.y=0;
   // Separate approach points along and across the convoy instead of converging on one hull centre.
@@ -49,7 +49,7 @@ public sealed class NavalTorpedoAvoidance {
   Vector3 offset=trace-own.position;offset.y=0;
   if(offset.sqrMagnitude<=range*range&&Visible(own.position+Vector3.up*6,trace,own))return true;
   var world=NavalTestWorld.Active;
-  if(world==null||!world.ConvoyMission)return false;
+  if(world==null||!world.FleetBattle)return false;
   var controls=NavalStations.ForShip(own);
   if(controls==null)return false;
   for(int i=0;i<NavalPhysicsQueries.HullSlotCount;i++)
@@ -72,7 +72,7 @@ public sealed class NavalTorpedoAvoidance {
    Vector3 trace=new Vector3(torpedo.transform.position.x,torpedo.transform.position.y+NavalTorpedoMath.Depth+.1f,torpedo.transform.position.z);
    Vector3 relative=torpedo.Velocity-own.forward*speed;float t;if(NavalTorpedoMath.Threat(offset.x,offset.z,relative.x,relative.z,hull.Definition.HullBeam*.5f+8,out t)&&t<soon&&Spotted(torpedo,own,trace)){threat=torpedo;soon=t;}
   }
-  if(threat==null){if(Time.time<holdUntil){course=held;throttle=heldThrottle;return true;}Phase="no visible threat";observed=null;return false;}if(observed!=threat){Phase="reaction delay";observed=threat;noticedAt=Time.time;return false;}if(Time.time-noticedAt<(NavalTestWorld.Active!=null&&NavalTestWorld.Active.ConvoyMission?.6f:1.2f))return false;
+  if(threat==null){if(Time.time<holdUntil){course=held;throttle=heldThrottle;return true;}Phase="no visible threat";observed=null;return false;}if(observed!=threat){Phase="reaction delay";observed=threat;noticedAt=Time.time;return false;}if(Time.time-noticedAt<(NavalTestWorld.Active!=null&&NavalTestWorld.Active.FleetBattle?.6f:1.2f))return false;
   Vector3 incoming=-threat.Velocity;incoming.y=0;float best=-1;Vector3 bestCourse=own.forward;float bestThrottle=1;
   foreach(float turn in EvasionTurns)foreach(float power in EvasionThrottle){
    Vector3 candidate=Quaternion.Euler(0,turn,0)*incoming.normalized;

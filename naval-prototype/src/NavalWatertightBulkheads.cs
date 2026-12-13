@@ -2,8 +2,8 @@
 using UnityEngine;
 // Shared hinged steel closures. Geometry, crew clearance and flood edges use the same positions.
 public sealed partial class NavalWatertightBulkheads:MonoBehaviour {
- private sealed class Door {public Transform Leaf;public float Angle,ClosedYaw;public int Swing;public bool HeldOpen;public Vector3 Post;public readonly List<NavalHullVoxel> Cells=new List<NavalHullVoxel>();}
- private sealed class Edge {public int Index;public bool Right;public float Previous=float.NegativeInfinity;public Vector3 Top;public NavalHullVoxel Panel;public Door Door;}
+ private sealed class Door {public Transform Leaf;public float Angle,ClosedYaw;public int Swing,WingCell=-1,InboardCell;public bool HeldOpen;public Vector3 Post;public readonly List<NavalHullVoxel> Cells=new List<NavalHullVoxel>();}
+ private sealed class Edge {public int Index;public bool Right,Sealed;public float Previous=float.NegativeInfinity;public Vector3 Top;public NavalHullVoxel Panel;public Door Door;}
  private readonly List<Door> doors=new List<Door>();private readonly List<Edge> edges=new List<Edge>();private NavalHull hull;private Door nearest;
  public void Initialize(NavalHull owner,Material steel){hull=owner;var s=hull.Definition;var grid=hull.Flood;float q=hull.WorldScale;
   if(s.Bismarck){BuildBismarckBulkheads(steel);return;}
@@ -19,15 +19,23 @@ public sealed partial class NavalWatertightBulkheads:MonoBehaviour {
   }
  }
  private bool Broken(Door door){foreach(var c in door.Cells)if(c.Missing||c.Detached)return true;return false;}
+ private bool RequiresWingIsolation(Door door)
+ {return door.WingCell>=0&&Mathf.Abs(hull.Flood.Depth(door.WingCell)-hull.Flood.Depth(door.InboardCell))*hull.WorldScale>.35f;}
+ private bool WingDoorRequired(Door door,NavalRepairSailor worker)
+ {
+  float side=Mathf.Sign(door.Post.x);
+  if(worker.CarriedPosition.x*side>NavalBismarckLayout.InnerSide+.04f)return true;
+  return worker.NeedsBismarckWingGate(door.Post);
+ }
  private void Update(){if(hull==null||hull.SimulationRetired)return;float dt=Mathf.Min(Time.deltaTime,.05f);var world=NavalTestWorld.Active;if(world==null||!world.SimulationActive)return;
   nearest=null;float best=2f;
-  foreach(var door in doors){bool near=false;foreach(var worker in hull.RepairWorkers)if(worker!=null&&!worker.Stranded&&hull.Root.TransformVector(worker.CarriedPosition-door.Post).sqrMagnitude<16){near=true;break;}
-   if(!world.Spectating&&world.PlayerHull!=null){Vector3 player=world.PlayerFootPoint;float d=Vector3.Distance(hull.Root.TransformPoint(door.Post),player);if(d<4)near=true;if(d<best&&!Broken(door)){nearest=door;best=d;}}
+  foreach(var door in doors){bool near=false,seal=RequiresWingIsolation(door);foreach(var worker in hull.RepairWorkers)if(worker!=null&&!worker.Stranded&&hull.Root.TransformVector(worker.CarriedPosition-door.Post).sqrMagnitude<16&&(!seal||WingDoorRequired(door,worker))){near=true;break;}
+   if(!world.Spectating&&world.PlayerHull!=null){Vector3 player=world.PlayerFootPoint;float d=Vector3.Distance(hull.Root.TransformPoint(door.Post),player);if(d<4&&(!seal||hull.Root.InverseTransformPoint(player).x*Mathf.Sign(door.Post.x)>NavalBismarckLayout.InnerSide+.04f))near=true;if(d<best&&!Broken(door)){nearest=door;best=d;}}
    float next=Mathf.MoveTowards(door.Angle,near||door.HeldOpen||hull.Volume<1f&&!hull.Definition.Bismarck||Broken(door)?90:0,90*dt);if(Mathf.Abs(next-door.Angle)<.001f)continue;door.Angle=next;int swing=door.Swing==0?(door.Post.x<0?-1:1):door.Swing;door.Leaf.localRotation=Quaternion.Euler(0,door.ClosedYaw+next*swing,0);foreach(var cell in door.Cells)hull.NoteCellMoved(cell);
   }
  }
  private void OnGUI(){if(nearest!=null)GUI.Box(new Rect(Screen.width*.5f-230,Screen.height-200,460,30),"K — "+(nearest.HeldOpen?"вернуть автозакрытие":"закрепить дверь открытой"));}
- private void LateUpdate(){if(nearest!=null&&Input.GetKeyDown(KeyCode.K))nearest.HeldOpen=!nearest.HeldOpen;}
+ private void LateUpdate(){var world=NavalTestWorld.Active;if(nearest!=null&&world!=null&&!world.PhotoModeActive&&Input.GetKeyDown(KeyCode.K))nearest.HeldOpen=!nearest.HeldOpen;}
  public void RestoreSills(){foreach(var edge in edges)(edge.Right?hull.Flood.RightSill:hull.Flood.ForwardSill)[edge.Index]=edge.Previous;}
- public void ApplySills(){foreach(var e in edges){var sills=e.Right?hull.Flood.RightSill:hull.Flood.ForwardSill;e.Previous=sills[e.Index];bool open=e.Door!=null?(e.Door.Angle>65||Broken(e.Door)):e.Panel==null||e.Panel.Missing||e.Panel.Detached;if(!open)sills[e.Index]=e.Right?float.PositiveInfinity:Mathf.Max(e.Previous,hull.Root.TransformPoint(e.Top).y);}}
+ public void ApplySills(){foreach(var e in edges){var sills=e.Right?hull.Flood.RightSill:hull.Flood.ForwardSill;e.Previous=sills[e.Index];bool open=e.Door!=null?(e.Door.Angle>(e.Door.WingCell>=0?5f:65f)||Broken(e.Door)):e.Panel==null||e.Panel.Missing||e.Panel.Detached;if(!open)sills[e.Index]=e.Right||e.Sealed?float.PositiveInfinity:Mathf.Max(e.Previous,hull.Root.TransformPoint(e.Top).y);}}
 }

@@ -58,8 +58,8 @@ public class NavalAlliedCrew : MonoBehaviour
         NavalTestWorld world=NavalTestWorld.Active;
         NavalShipVisuals rig=hull.Root.GetComponent<NavalShipVisuals>();
         bool useful=NavalCrewRoles.HelmUseful(rig!=null?rig.PowerFactor:0f,world!=null?world.ShipVelocity.magnitude:0f);
-        Transform target=world==null?null:world.ConvoyMission?world.ConvoyTarget(hull.Root,true):world.EnemyBoat;
-        Vector3 velocity=world==null?Vector3.zero:world.ConvoyMission?world.FleetVelocity(target):world.EnemyVelocity;
+        Transform target=world==null?null:world.FleetBattle?world.ConvoyTarget(hull.Root,true):world.EnemyBoat;
+        Vector3 velocity=world==null?Vector3.zero:world.FleetBattle?world.FleetVelocity(target):world.EnemyVelocity;
         roles.Tick(Mathf.Min(Time.deltaTime,0.05f),target,velocity,useful,footOffset);
     }
     private void OnGUI()

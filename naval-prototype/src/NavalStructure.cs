@@ -119,18 +119,32 @@ public class NavalStructure : MonoBehaviour
     }
     private void Drop(List<int> component,Vector3 velocity)
     {
+        NavalHullVoxel anchor=null;
+        int debrisCells=0;
+        foreach(int index in component)
+        {
+            NavalHullVoxel cell=cells[index];
+            // A torn-away shallow fitting must not become a loose obstacle
+            // in the passage it was kept out of while mounted.
+            if(cell.BulkheadFurnishing){cell.SetMissing(true);continue;}
+            if(anchor==null)anchor=cell;
+            debrisCells++;
+        }
+        if(anchor==null)return;
         GameObject group=new GameObject("NavalPrototype_StructuralDebris");
         group.layer=PhysicsManager.GetEnvironmentLayer(); group.transform.SetParent(transform.parent,false);
-        group.transform.position=cells[component[0]].transform.position;
+        group.transform.position=anchor.transform.position;
         group.transform.rotation=transform.rotation;
         foreach(int index in component)
         {
-            NavalHullVoxel cell=cells[index];cell.Detached=true;
+            NavalHullVoxel cell=cells[index];
+            if(cell.BulkheadFurnishing)continue;
+            cell.Detached=true;
             cell.Batched=false;cell.GetComponent<Renderer>().enabled=!cell.Missing;
             cell.transform.SetParent(group.transform,true);cell.NotifyVisualChanged();cell.SetNonPhysicalDecoration(false);cell.PhysicsCollider.isTrigger=false;
         }
         Rigidbody body=group.AddComponent<Rigidbody>();
-        body.mass=Mathf.Clamp(component.Count*0.4f,0.5f,500f);
+        body.mass=Mathf.Clamp(debrisCells*0.4f,0.5f,500f);
         body.linearVelocity=velocity;body.interpolation=RigidbodyInterpolation.Interpolate;
         body.collisionDetectionMode=CollisionDetectionMode.ContinuousSpeculative;
         debris.Add(group);

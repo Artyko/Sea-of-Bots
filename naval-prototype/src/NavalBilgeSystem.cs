@@ -25,18 +25,38 @@ public partial class NavalBilgeSystem : MonoBehaviour
     public string Status {get;private set;}
     public bool Functional {get{foreach(var station in pumps)if(station.Functional)return true;return false;}}
     public bool NeedsRepair {get{foreach(var station in pumps)if(station.Mechanism.NeedsRepair)return true;return false;}}
-    public float LongitudinalList {get{return Mathf.Clamp(hull.WaterLongitudinalMoment/(BoatDimensions.HalfHoldArea*hull.VolumeScale)*15f,-15f,15f);}}
+    public float LongitudinalList
+    {
+        get
+        {
+            float moment=hull.WaterLongitudinalMoment;
+            return hull.Definition.Bismarck?NavalBismarckLayout.FloodTrimDegrees(moment,hull.Flood.AttachedFraction):
+                Mathf.Clamp(moment/(BoatDimensions.HalfHoldArea*hull.VolumeScale)*15f,-15f,15f);
+        }
+    }
+    private float HeelEntry {get{return hull.Definition.Bismarck?NavalBallastLayout.BismarckHeelEntry:6f;}}
+    private float PitchEntry {get{return hull.Definition.Bismarck?NavalBallastLayout.BismarckPitchEntry:6f;}}
+    private float PitchStop {get{return hull.Definition.Bismarck?NavalBallastLayout.BismarckPitchStop:3f;}}
     public bool UrgentTrim {get{return Functional&&hull.UrgentTrim;}}
     public bool BoilerEmergency {get{return hull.SteamMachinery!=null&&hull.SteamMachinery.PropulsionFloodEmergency;}}
     private readonly NavalPumpDemand crewDemand=new NavalPumpDemand();
     public void UpdateCrewDemand(float dt)
     {
         if(!Functional||hull.Sunk){crewDemand.Reset();return;}
-        crewDemand.Step(dt,RawOperatorDemand,hull.Flood.Total<.15f&&!UrgentTrim&&Mathf.Abs(LongitudinalList)<3f);
+        crewDemand.Step(dt,RawOperatorDemand,hull.Flood.Total<.15f&&!UrgentTrim&&Mathf.Abs(LongitudinalList)<PitchStop);
     }
     public bool WantsOperator {get{return Functional&&!hull.Sunk&&(crewDemand.Active||RawOperatorDemand);}}
     public bool CrewOperating {get{foreach(var station in pumps)if(station.Operator!=null)return true;return false;}}
-    private bool RawOperatorDemand {get{return Functional&&!hull.Sunk&&(UrgentTrim||BoilerEmergency||hull.Flood.Total>1f||BallastVolume>1f&&(trimPlan.WantsTransfer||Mathf.Abs(NavalHullStability.Roll(transform))>6f||Mathf.Abs(LongitudinalList)>3f));}}
+    private bool RawOperatorDemand
+    {
+        get
+        {
+            return Functional&&!hull.Sunk&&(UrgentTrim||BoilerEmergency||hull.Flood.Total>1f||
+                BallastVolume>1f&&(trimPlan.WantsTransfer||pitchPlan.WantsTransfer||
+                    Mathf.Abs(NavalBroadsideMath.Delta(hull.Stability.WaveRoll,NavalHullStability.Roll(transform)))>HeelEntry||
+                    Mathf.Abs(LongitudinalList)>(hull.Definition.Bismarck?PitchEntry:3f)));
+        }
+    }
     public void Initialize(NavalHull owner,FirstPersonMover observer,Material wood,Material trim,Material metal)
     {
         hull=owner;player=observer;owner.Bilge=this;
@@ -157,6 +177,8 @@ public partial class NavalBilgeSystem : MonoBehaviour
         if(station==null||!station.Functional){if(station!=null)StopStation(station);return;}
         if(automatic?!WantsOperator:hull.Flood.Total+BallastVolume<=.00001f)return;
         float processed=0f;
+        bool battleship=hull.Definition.Bismarck;
+        float heelStop=battleship?NavalBallastLayout.BismarckHeelStop:3f,pitchStop=PitchStop;
         NavalSteamPlant steam=hull.Definition.SteamPowered?hull.Root.GetComponent<NavalSteamPlant>():null;
         float pumpMultiplier=steam!=null?steam.RequestPumpAssist(dt):1f;
         int selectedMode=automatic?0:mode;
@@ -164,13 +186,16 @@ public partial class NavalBilgeSystem : MonoBehaviour
         if(selectedMode==0&&pumpPlanFrame!=Time.frameCount)
         {
             pumpPlanFrame=Time.frameCount;
-            trimPlan.Update(dt,NavalBroadsideMath.Delta(hull.Stability.WaveRoll,heel),UrgentTrim);
+            trimPlan.Update(dt,NavalBroadsideMath.Delta(hull.Stability.WaveRoll,heel),UrgentTrim,HeelEntry,heelStop);
             // Pitch is evaluated from water mass, excluding the passing wave slope.
-            pitchPlan.Update(dt,LongitudinalList,Mathf.Abs(LongitudinalList)>3f);
+            float pitch=LongitudinalList;
+            pitchPlan.Update(dt,pitch,Mathf.Abs(pitch)>3f,PitchEntry,pitchStop);
         }
         bool longitudinal=selectedMode==5||selectedMode==6||selectedMode==0&&pitchPlan.WantsTransfer&&
             (!trimPlan.WantsTransfer||Mathf.Abs(pitchPlan.FilteredHeel)>Mathf.Abs(trimPlan.FilteredHeel));
-        bool transfer=(selectedMode==2||selectedMode==3||selectedMode==5||selectedMode==6)||selectedMode==0&&(longitudinal||trimPlan.WantsTransfer)&&NavalBallastTrim.AllowsTransfer(hull.HasActiveLeaks,hull.Inflow,UrgentTrim);
+        bool manualTransfer=selectedMode==2||selectedMode==3||selectedMode==5||selectedMode==6;
+        bool canTrim=NavalBallastTrim.AllowsTransfer(hull.HasActiveLeaks,hull.Inflow,UrgentTrim)||battleship&&UrgentTrim;
+        bool transfer=manualTransfer||selectedMode==0&&(longitudinal||trimPlan.WantsTransfer)&&canTrim;
         bool fromPort=selectedMode==2||selectedMode==0&&trimPlan.FilteredHeel>0;
         bool fromStern=selectedMode==6||selectedMode==0&&pitchPlan.FilteredHeel<0;
         if(automatic&&BoilerEmergency&&!UrgentTrim)transfer=false;
@@ -182,15 +207,20 @@ public partial class NavalBilgeSystem : MonoBehaviour
         bool attempted=transfer;
         if(transfer)
         {
-            float transferRate=NavalMaintenanceMath.PumpTransferRate*pumpMultiplier;
+            float transferRate=(battleship?NavalBallastLayout.BismarckTransferRate:NavalMaintenanceMath.PumpTransferRate)*pumpMultiplier;
+            for(int i=0;i<ballast.Count;i++)
+            {
+                var tank=ballast[i].Tank;
+                transferTanks[i]=hull.Flood.RowDetached(hull.Flood.RowAt(tank.Z))?null:tank;
+            }
             processed=longitudinal?NavalBallastTransfer.MoveLongitudinal(hull.Flood,transferTanks,fromStern,transferRate*dt):NavalBallastTransfer.Move(hull.Flood,transferTanks,fromPort,transferRate*dt);
             transfer=processed>.00001f;
 
         }
-        if(selectedMode==0&&pumpObserveFrame!=Time.frameCount){pumpObserveFrame=Time.frameCount;trimPlan.Observe(dt,longitudinal?0:processed,attempted&&!longitudinal);pitchPlan.Observe(dt,longitudinal?processed:0,attempted&&longitudinal);}
-        if(!transfer)
+        if(selectedMode==0&&pumpObserveFrame!=Time.frameCount){pumpObserveFrame=Time.frameCount;trimPlan.Observe(dt,longitudinal?0:processed,attempted&&!longitudinal,heelStop);pitchPlan.Observe(dt,longitudinal?processed:0,attempted&&longitudinal,pitchStop);}
+        if(!transfer&&!manualTransfer)
         {
-            float pumpRate=NavalMaintenanceMath.PumpOutRate*pumpMultiplier;
+            float pumpRate=(battleship?NavalBallastLayout.BismarckDrainRate:NavalMaintenanceMath.PumpOutRate)*pumpMultiplier;
             float budget=pumpRate*dt;
             if(selectedMode!=4)for(int n=0;n<8&&budget>0f;n++){int i=Wettest(-1);if(i<0)break;budget+=hull.Flood.Add(i,-budget);}
             if(budget>0f)budget-=DrainBallast(budget);
@@ -198,12 +228,12 @@ public partial class NavalBilgeSystem : MonoBehaviour
 
         }
         if(processed>.00001f){station.LastWork=Time.time;station.Phase=Mathf.Repeat(station.Phase+dt/1.2f,1f);station.LastTransfer=transfer;}
-        int kind=transfer?(longitudinal?(fromStern?7:6):(fromPort?2:3)):selectedMode==4?4:automatic&&trimPlan.Cooldown>0?5:1;
+        int kind=transfer?(longitudinal?(fromStern?7:6):(fromPort?2:3)):manualTransfer?8:selectedMode==4?4:automatic&&trimPlan.Cooldown>0?5:1;
         if(kind!=statusKind||Time.unscaledTime>=nextStatusAt)
         {
             statusKind=kind;nextStatusAt=Time.unscaledTime+.2f;
             Status=transfer?"Transfer "+(longitudinal?(fromStern?"stern -> bow":"bow -> stern"):(fromPort?"port -> starboard":"starboard -> port"))+" | "+(processed/Mathf.Max(.001f,dt)).ToString("F1")+" m3/s":
-                kind==4?"Ballast -> sea":kind==5?"Trim ineffective: pumping overboard":"Pumping overboard";
+                kind==8?"Перекачка недоступна":kind==4?"Ballast -> sea":kind==5?"Trim ineffective: pumping overboard":"Pumping overboard";
             if(steam!=null)Status+=(pumpMultiplier>1.05f?" | steam assist ":" | hand pump ")+pumpMultiplier.ToString("F1")+"x";
             Status+=" | Sealed ballast: "+BallastVolume.ToString("F1")+" m3";
         }
@@ -213,9 +243,11 @@ public partial class NavalBilgeSystem : MonoBehaviour
     {
         PlayerInteracting=false;
         foreach(var station in pumps)if(!station.Functional&&(station.Operator!=null||PlayerUsingStation(station)))StopStation(station);
+        var world=NavalTestWorld.Active;
+        if(world!=null&&world.PhotoModeActive)return;
         bool working=Functional;
         if(player==null||!player.IsAlive()||!player.IsPlayerInputEnabled()){ReleasePlayer();return;}
-        if(Time.timeScale==0f||NavalTestWorld.Active!=null&&NavalTestWorld.Active.ShipMenuOpen)return;
+        if(Time.timeScale==0f||world!=null&&world.ShipMenuOpen)return;
         Vector3 feet=transform.InverseTransformPoint(player.transform.position-Vector3.up*1f);
         NavalPumpStation nearest=null;float distance=float.PositiveInfinity;
         foreach(var station in pumps){float d=transform.TransformVector(feet-station.Post).sqrMagnitude;if(d<distance){distance=d;nearest=station;}}

@@ -111,7 +111,7 @@ public partial class NavalStations
     private Vector3 FiringPlatformVelocity()
     {
         NavalTestWorld world=NavalTestWorld.Active;
-        return world==null?Vector3.zero:(world.ConvoyMission?world.FleetVelocity(boat):EnemyControlled?world.EnemyVelocity:world.ShipVelocity);
+        return world==null?Vector3.zero:(world.FleetBattle?world.FleetVelocity(boat):EnemyControlled?world.EnemyVelocity:world.ShipVelocity);
     }
     private bool ReachableLead(int gun,Vector3 point,Vector3 velocity,out Vector3 predicted)
     {
@@ -341,7 +341,7 @@ public partial class NavalStations
     private bool AdmitAimSearch(int gun)
     {
         var world=NavalTestWorld.Active;
-        if(world==null||!world.ConvoyMission)return true;
+        if(world==null||!world.FleetBattle)return true;
         if(!object.ReferenceEquals(aimSearchWorld,world))
         {
             while(aimSearchQueue.Count>0)aimSearchQueue.Dequeue().Queued=false;
@@ -394,14 +394,31 @@ public partial class NavalStations
         shotError[gun]=Random.insideUnitCircle*(Mathf.Atan2(NavalGunneryMath.Spread(distance),Mathf.Max(1f,distance))*Mathf.Rad2Deg);
     }
     private readonly string[] gunStatus=new string[32];
-    public string GunAttackDiagnostics {get{var s=new System.Text.StringBuilder();for(int i=0;i<GunCount;i++)s.Append(" gun=").Append(i+1).Append(" status=").Append(gunStatus[i]??"no operator at post").Append(" yaw=").Append(yaw[i].ToString("F1")).Append(" pitch=").Append(pitch[i].ToString("F1"));return s.ToString();}}
+    private uint gunsWithOperators;
+    internal void ClearGunOperatorDiagnostics(){gunsWithOperators=0;}
+    public string GunAttackDiagnostics
+    {
+        get
+        {
+            var report=new System.Text.StringBuilder();
+            for(int i=0;i<GunCount;i++)
+            {
+                string status=PlayerStation==i+1?"player control":(gunsWithOperators&(1u<<i))==0?
+                    "no operator at post":gunStatus[i]??"operator present";
+                report.Append(" gun=").Append(i+1).Append(" status=").Append(status).Append(" yaw=")
+                    .Append(yaw[i].ToString("F1")).Append(" pitch=").Append(pitch[i].ToString("F1"));
+            }
+            return report.ToString();
+        }
+    }
     public bool AimAtShipAndFire(int gun,Transform target,Vector3 velocity,float dt,Character sailor)
     {
         using(NavalPerformance.Measure(NavalPerfArea.Gunnery))
         {
+        gunsWithOperators|=1u<<gun;
+        if(!Functional(gun+1)||PlayerStation==gun+1){gunStatus[gun]="disabled or player controlled";return false;}
         target=SelectWeaponTarget(gun,-1,target,ref velocity);
-        gunStatus[gun]="operator present";
-        if(target==null||!Functional(gun+1)||PlayerStation==gun+1){gunStatus[gun]="no target / disabled / player control";return false;}
+        if(target==null){gunStatus[gun]="no target in range and firing sector";return false;}
         if(aimShip[gun]!=target||aimCell[gun]==null||aimCell[gun].Missing||aimCell[gun].Detached||!LockedTargetVisible(gun,target))
         {
             aimShip[gun]=null;
@@ -434,11 +451,12 @@ public partial class NavalStations
         if(!leadValid[gun])
         {
             // A target can move out of the gun arc. Reconsider reachable parts.
+            gunStatus[gun]="target lead outside firing sector";
             aimShip[gun]=null;aimRetry[gun]=Time.time+.18f;leadAt[gun]=0f;return false;
         }
-        gunStatus[gun]="aiming / reloading / obstructed";
+        gunStatus[gun]=Time.time<readyAt[gun]?"reloading":"training on target";
         if(!AimAndFire(gun,point,dt,sailor))return false;
-        gunStatus[gun]="fire attempt";
+        gunStatus[gun]="fired";
         lastKind[gun]=aimKind[gun];RefreshShotError(gun,target);
         Debug.Log("[NavalPrototype] AI target: "+(lastKind[gun]==0&&aimBelowWaterline[gun]?"below waterline":targetNames[lastKind[gun]]));
         return true;

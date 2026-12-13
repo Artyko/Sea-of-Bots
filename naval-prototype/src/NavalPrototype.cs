@@ -88,7 +88,26 @@ public class NavalPrototypeMod : Mod
 public partial class NavalTestWorld : MonoBehaviour
 {
     public static NavalTestWorld Active;
-    public bool SimulationActive {get{return NavalSessionPolicy.Runs(Spectating,player!=null,player!=null&&player.IsAlive(),player!=null&&player.IsPlayerInputEnabled(),Time.timeScale==0f,scene==SceneManager.GetActiveScene().handle&&GameModeManager.IsSinglePlayer());}}
+    private PhotoManager photoManager;
+    internal bool PhotoModeActive
+    {
+        get
+        {
+            if(photoManager==null)photoManager=Singleton<PhotoManager>.Instance;
+            return photoManager!=null&&photoManager.IsInPhotoMode();
+        }
+    }
+    public bool SimulationActive
+    {
+        get
+        {
+            if(Time.timeScale<=0f||Time.deltaTime<=0f||scene!=SceneManager.GetActiveScene().handle||!GameModeManager.IsSinglePlayer())return false;
+            bool photo=PhotoModeActive;
+            bool hasPlayer=player!=null&&!photo;
+            return NavalSessionPolicy.Runs(Spectating,hasPlayer,hasPlayer&&player.IsAlive(),
+                hasPlayer&&player.IsPlayerInputEnabled(),false,true,photo,photo&&Input.GetMouseButton(0));
+        }
+    }
     public bool IsBoarding {get{return !Spectating&&boarding!=null&&boarding.Climbing;}}
     public NavalHull PlayerHull {get{return hull;}}
     public bool Retreating {get{return retreat.Active||stations!=null&&stations.CrewRepairRetreat;}}
@@ -230,10 +249,11 @@ public partial class NavalTestWorld : MonoBehaviour
         ReturnToDeck();
         Active = this;
         if(GetComponent<NavalBattleTelemetry>()==null)gameObject.AddComponent<NavalBattleTelemetry>();
-        if(ConvoyMission)SpawnConvoy();else ToggleEnemy();
-        if(NavalSessionSettings.BismarckTrial)StartAirRaid();
+        if(ConvoyMission)SpawnConvoy();
+        else if(BismarckTrial){SpawnBismarckOpposition();StartAirRaid();}
+        else ToggleEnemy();
         rough=era==NavalEra.Sail;
-        Debug.Log("[NavalPrototype] v498 "+era+" ships and waves started on native editor map.");
+        Debug.Log("[NavalPrototype] v513 "+era+" ships and waves started on native editor map.");
     }
 
     private Material MakeMaterial(Color color)
@@ -247,6 +267,7 @@ public partial class NavalTestWorld : MonoBehaviour
     private void ToggleEnemy()
     {
         if(ConvoyMission)return;
+        if(BismarckTrial){ToggleBismarckOpposition();return;}
         if(enemy!=null){Destroy(enemy.gameObject);enemy=null;return;}
         GameObject root=new GameObject("NavalPrototype_Enemy");root.transform.SetParent(transform,false);
         enemy=root.AddComponent<NavalEnemyShip>();
@@ -297,35 +318,26 @@ public partial class NavalTestWorld : MonoBehaviour
     {
         RestoreHelmCamera();
         if (!GameModeManager.IsSinglePlayer() || scene != SceneManager.GetActiveScene().handle) { Destroy(gameObject); return; }
-        if(!Spectating&&(player==null||!player.IsAlive()))BeginSpectating();
+        bool photo=PhotoModeActive;
+        if(photo&&binocularHeld)UpdateBinoculars(false);
+        if(!photo&&!Spectating&&(player==null||!player.IsAlive()))BeginSpectating();
         if(boat==null||!SimulationActive)return;
-        if(ConvoyMission){UpdateConvoyInput();TickConvoy();}
-        if(Spectating)UpdateSpectator();else RememberLiveCamera();
-        if(Time.unscaledDeltaTime>.15f&&Time.unscaledTime>=slowFrameLogAt){slowFrameLogAt=Time.unscaledTime+2f;Debug.Log("[NavalPrototype] Long frame v498: milliseconds="+(Time.unscaledDeltaTime*1000f).ToString("F1"));}
-        UpdateBinoculars();ApplyBinocularZoom();
-        UpdateHudInput();
-        if(replaceEnemy){replaceEnemy=false;if(enemy==null)ToggleEnemy();}
+        if(ConvoyMission){if(!photo)UpdateConvoyInput();TickConvoy();}
+        else if(BismarckTrial){if(!photo&&Input.GetKeyDown(KeyCode.F5))RestartRequested=true;UpdateBismarckOpponent();}
+        if(Time.unscaledDeltaTime>.15f&&Time.unscaledTime>=slowFrameLogAt){slowFrameLogAt=Time.unscaledTime+2f;Debug.Log("[NavalPrototype] Long frame v513: milliseconds="+(Time.unscaledDeltaTime*1000f).ToString("F1"));}
         float dt = Mathf.Min(Time.deltaTime, 0.05f);
         float motionDt=NavalMotionClock.Elapsed(Time.deltaTime);
         frameMilliseconds=Mathf.Lerp(frameMilliseconds,Time.unscaledDeltaTime*1000f,0.05f);
-        bool ladderHandled=TickCapitalLadder(dt);
-        bool aaHandled=!ladderHandled&&AirRaid!=null&&stations.AirDefense!=null&&
-            stations.AirDefense.TickPlayer(player,AirRaid,DefendsAgainstRaid(hull)&&!Spectating&&!ShipMenuOpen&&!boarding.Climbing&&!swimming&&!hull.Sunk);
-        bool aaOperating=AirRaid!=null&&stations.AirDefense!=null&&stations.AirDefense.PlayerOperating;
-        if(!Spectating&&!aaHandled&&!ladderHandled)boarding.Tick(dt,stations.Operating);
-        if(!Spectating&&!ShipMenuOpen&&!boarding.Climbing&&!aaHandled&&!ladderHandled)stations.Tick(dt, footOffset, hull.Sunk, swimming);
-        if(!Spectating)SetStationLock(stations.Operating||boarding.Climbing||ShipMenuOpen||aaOperating||ladderHandled);
-        if(ShipMenuOpen||aaOperating||ladderHandled)stations.PauseInput();
-        if (Input.GetKeyDown(KeyCode.F7)) rough = !rough;
+        if(photo)
+        {
+            stations.PauseInput();
+            stations.UpdateRecoil();
+            if(climbingCapitalLadder)TickCapitalLadder(dt,false);
+        }
+        else TickNavalInput(dt);
         ocean.Amplitude = rough ? 0.65f : NavalSessionSettings.Era==NavalEra.Steam?0.35f:0.20f;
-        if (Input.GetKeyDown(KeyCode.F9)) hull.Damage(new Vector3(-BoatDimensions.HalfWidth, -0.225f, 0f), 1.5f);
-        if (Input.GetKeyDown(KeyCode.F11)) hull.Damage(new Vector3(BoatDimensions.HalfWidth, -0.225f, 0f), 1.5f);
-        if(Input.GetKeyDown(KeyCode.F12))ToggleEnemy();
-        if (!Spectating && Input.GetKeyDown(KeyCode.R) && (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))) { structure.Restore(); hull.Repair(); rig.RestoreRig(); }
-        if (!Spectating && Input.GetKeyDown(KeyCode.G))
-            DamageAimedPart();
         structure.Refresh(boat.forward*speed+Vector3.up*verticalVelocity);
-        hull.Step(boat, ocean, dt, Input.GetKey(KeyCode.F10));
+        hull.Step(boat, ocean, dt, !photo&&Input.GetKey(KeyCode.F10));
         float depth = hull.Volume / (HoldArea * hull.AreaScale * Mathf.Max(.01f,hull.Flood.AttachedFraction));
         float floodMotion=hull.Definition.SteamPowered?NavalFloodDragMath.SpeedRetention(hull.Stability.DryDisplacement,hull.Volume,hull.Flood.AttachedFraction):1f/(1f+depth);
         retreat.Step(dt,allies!=null&&allies.NeedsRetreat,NavalCrewPriorities.ShouldWithdraw(hull.RepairRetreat,stations.AllGunsBroken,hull.HasActiveLeaks||hull.Bilge!=null&&(hull.Bilge.WantsOperator||!hull.Bilge.Functional)),EnemyBoat!=null&&!hull.Sunk&&!stations.AtHelm);
@@ -346,9 +358,10 @@ public partial class NavalTestWorld : MonoBehaviour
         ram.StepMomentum(dt,ref speed);
         speed = NavalRigMath.StepSpeed(speed, throttle, rig.PowerFactor, dt,hull.Definition.MaxSailingSpeed);
         // Carry only a rider supported by this deck. No parenting and no airborne snapping.
-        bool aboard = !Spectating&&PlayerSupportedBy(boat);
-        Vector3 riderFoot=!Spectating?PlayerFootPoint:Vector3.zero;
-        Vector3 riderOffset=!Spectating?player.transform.position-riderFoot:Vector3.zero;
+        bool hasRider=!Spectating&&player!=null&&player.IsAlive();
+        bool aboard = hasRider&&PlayerSupportedBy(boat);
+        Vector3 riderFoot=hasRider?PlayerFootPoint:Vector3.zero;
+        Vector3 riderOffset=hasRider?player.transform.position-riderFoot:Vector3.zero;
         Vector3 localRider=boat.InverseTransformPoint(riderFoot);
         rudder=stations.IsFunctional(0)?NavalRigMath.StepRudder(rudder,turn,dt):0f;
         heading += NavalRigMath.RudderRate(speed,stations.AppliedRudder(rudder),hull.Definition.SteeringRateScale)*stations.SteeringFactor*dt/(1f+depth);
@@ -361,7 +374,8 @@ public partial class NavalTestWorld : MonoBehaviour
         float rightHeight = ocean.Height(boat.position.x + flatRight.x * beamSample, boat.position.z + flatRight.z * beamSample);
         float leftHeight = ocean.Height(boat.position.x - flatRight.x * beamSample, boat.position.z - flatRight.z * beamSample);
         float pitch = -Mathf.Atan2(bowHeight - sternHeight, 2f*foreSample) * Mathf.Rad2Deg;
-        pitch += Mathf.Clamp(hull.WaterLongitudinalMoment / (BoatDimensions.HalfHoldArea * hull.VolumeScale) * 15f,-15f,15f);
+        pitch += hull.Definition.Bismarck?NavalBismarckLayout.FloodTrimDegrees(hull.WaterLongitudinalMoment,hull.Flood.AttachedFraction):
+            Mathf.Clamp(hull.WaterLongitudinalMoment / (BoatDimensions.HalfHoldArea * hull.VolumeScale) * 15f,-15f,15f);
         float roll = Mathf.Atan2(rightHeight - leftHeight, 2f*beamSample) * Mathf.Rad2Deg;
         roll=hull.Stability.Step(dt,NavalHullStability.Roll(boat),roll);
         // Added interior water increases draft; spring/damper approximates vertical buoyancy.
@@ -373,7 +387,7 @@ public partial class NavalTestWorld : MonoBehaviour
         Vector3 next = boat.position + Vector3.up*verticalVelocity*dt + (flatForward * speed * floodMotion + ram.Drift) * motionDt * (hull.Sunk ? 0f : 1f);
         ram.Velocity=(next-oldPosition)/Mathf.Max(motionDt,0.001f);ram.AngularRate=Mathf.DeltaAngle(oldRotation.eulerAngles.y,nextRotation.eulerAngles.y)/Mathf.Max(motionDt,0.001f);
         float rigRetention;
-        if(ConvoyMission)
+        if(FleetBattle)
         {
             if(ResolveFleetContact(ram,oldPosition,oldRotation,ref next,ref nextRotation,out rigRetention))
             {helmNavigator.ShipBlocked();rudder*=.7f;heading=nextRotation.eulerAngles.y;}
@@ -390,7 +404,7 @@ public partial class NavalTestWorld : MonoBehaviour
         SpeedThroughWater=NavalShipSpeedMath.Measure(next.x-oldPosition.x,next.z-oldPosition.z,motionDt);
         motionVelocity=(next-oldPosition)/Mathf.Max(motionDt,.001f);
         hull.PhysicsBody.SetPose(next,nextRotation);
-        UpdateHelmCamera();
+        if(!photo)UpdateHelmCamera();
         ocean.Focus = ViewCamera!=null?ViewCamera.transform.position:boat.position;
         ocean.RenderWaves(boat, speed);
         if (aboard)
@@ -405,10 +419,10 @@ public partial class NavalTestWorld : MonoBehaviour
         }
         // Publish hull and supported rider together before any controller movement/query.
         NavalPerformance.SyncTransforms();
-        if(!Spectating)
+        if(hasRider)
         {
         if(boarding.Climbing){SetSwimming(false);boarding.Apply(dt);if(VelocityField!=null)VelocityField.SetValue(player,Vector3.zero);}
-        else UpdateSwimming(aboard, dt);
+        else UpdateSwimming(aboard,dt,!photo);
         if (stations.Operating)
         {
             CharacterController controller = GetController();
@@ -420,6 +434,29 @@ public partial class NavalTestWorld : MonoBehaviour
         }
         }
     }
+    private void TickNavalInput(float dt)
+    {
+        if(Spectating)UpdateSpectator();else RememberLiveCamera();
+        UpdateBinoculars();ApplyBinocularZoom();
+        UpdateHudInput();
+        if(replaceEnemy){replaceEnemy=false;if(enemy==null)ToggleEnemy();}
+        bool ladderHandled=TickCapitalLadder(dt);
+        bool hasAirDefense=AirRaid!=null&&stations.AirDefense!=null;
+        bool aaHandled=!ladderHandled&&hasAirDefense&&
+            stations.AirDefense.TickPlayer(player,AirRaid,DefendsAgainstRaid(hull)&&!Spectating&&!ShipMenuOpen&&!boarding.Climbing&&!swimming&&!hull.Sunk);
+        bool aaOperating=hasAirDefense&&stations.AirDefense.PlayerOperating;
+        if(!Spectating&&!aaHandled&&!ladderHandled)boarding.Tick(dt,stations.Operating);
+        if(!Spectating&&!ShipMenuOpen&&!boarding.Climbing&&!aaHandled&&!ladderHandled)stations.Tick(dt,footOffset,hull.Sunk,swimming);
+        if(!Spectating)SetStationLock(stations.Operating||boarding.Climbing||ShipMenuOpen||aaOperating||ladderHandled);
+        if(ShipMenuOpen||aaOperating||ladderHandled)stations.PauseInput();
+        if(Input.GetKeyDown(KeyCode.F7))rough=!rough;
+        if(Input.GetKeyDown(KeyCode.F9))hull.Damage(new Vector3(-BoatDimensions.HalfWidth,-.225f,0f),1.5f);
+        if(Input.GetKeyDown(KeyCode.F11))hull.Damage(new Vector3(BoatDimensions.HalfWidth,-.225f,0f),1.5f);
+        if(Input.GetKeyDown(KeyCode.F12))ToggleEnemy();
+        if(!Spectating&&Input.GetKeyDown(KeyCode.R)&&(Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift)))
+        {structure.Restore();hull.Repair();rig.RestoreRig();}
+        if(!Spectating&&Input.GetKeyDown(KeyCode.G))DamageAimedPart();
+    }
     public float OceanLevelAt(Vector3 point){return ocean.Height(point.x,point.z);}
     public float WaterLevelAt(Vector3 point)
     {
@@ -429,7 +466,7 @@ public partial class NavalTestWorld : MonoBehaviour
     {
         float internalLevel;
         if(TryInternalWater(hull,point,out internalLevel))return internalLevel;
-        if(ConvoyMission)
+        if(FleetBattle)
         {
             foreach(var ship in convoyFleet)if(ship!=null&&TryInternalWater(ship.Hull,point,out internalLevel))return internalLevel;
         }
@@ -440,25 +477,37 @@ public partial class NavalTestWorld : MonoBehaviour
     {
         // Evaluate full hull submergence now, independent of the prior frame's
         // flood-cube visibility. A fully submerged interior uses ocean depth.
-        for(int index=0;index<2;index++)
+        if(FullySubmergedInterior(hull,point))return ocean.Height(point.x,point.z);
+        if(FleetBattle)
         {
-            NavalHull ship=index==0?hull:enemy!=null?enemy.Hull:null;
-            if(ship==null||ship.Root==null)continue;
-            Vector3 local=ship.Root.InverseTransformPoint(point);
-            if(Mathf.Abs(local.x)<ship.Definition.HullHalfWidth(local.z)&&Mathf.Abs(local.z)<ship.Definition.HullHalfLength&&local.y>=ship.Floor-.3f&&
-                NavalFloodAppearance.Clearance(ship.Root,ocean)<0f)return ocean.Height(point.x,point.z);
+            foreach(var ship in convoyFleet)if(ship!=null&&FullySubmergedInterior(ship.Hull,point))return ocean.Height(point.x,point.z);
         }
+        else if(enemy!=null&&FullySubmergedInterior(enemy.Hull,point))return ocean.Height(point.x,point.z);
         return WaterLevelAt(point);
     }
-    internal bool TryInternalWater(NavalHull ship,Vector3 point,out float level)
+
+    private bool FullySubmergedInterior(NavalHull ship,Vector3 point)
     {
-        level=0f;if(ship==null||ship.Root==null||ship.FloodEffectsHidden)return false;
+        if(ship==null||ship.Root==null)return false;
+        Vector3 local;
+        if(ship.PhysicsBody!=null){if(!ship.PhysicsBody.TryWaterLocalPoint(point,out local))return false;}
+        else local=ship.Root.InverseTransformPoint(point);
+        return Mathf.Abs(local.x)<ship.Definition.HullHalfWidth(local.z)&&Mathf.Abs(local.z)<ship.Definition.HullHalfLength&&local.y>=ship.Floor-.3f&&
+            NavalFloodAppearance.Clearance(ship.Root,ocean)<0f;
+    }
+    internal bool TryInternalWater(NavalHull ship,Vector3 point,out float level,bool includeSubmergedHull=false)
+    {
+        level=0f;if(ship==null||ship.Root==null||(!includeSubmergedHull&&ship.FloodEffectsHidden))return false;
         Vector3 local;
         NavalShipPhysics physics=ship.PhysicsBody;
         if(physics==null)local=ship.Root.InverseTransformPoint(point);
         else if(!physics.TryWaterLocalPoint(point,out local))return false;
-        if(Mathf.Abs(local.x)>=ship.Definition.HullHalfWidth(local.z)-0.125f||Mathf.Abs(local.z)>=ship.Definition.HullHalfLength-0.125f||
+        // Shell bursts on the inboard face need the real water boundary near a
+        // plate. Character queries retain their wider hull-edge clearance.
+        float margin=includeSubmergedHull?.03f/ship.WorldScale:.125f;
+        if(Mathf.Abs(local.x)>=ship.Definition.HullHalfWidth(local.z)-margin||Mathf.Abs(local.z)>=ship.Definition.HullHalfLength-margin||
             local.y<ship.Floor-0.3f||local.y>=ship.Definition.RimY)return false;
+        if(ship.FloodEffectsHidden){level=ocean.Height(point.x,point.z);return true;}
         float depth=ship.WaterDepthAt(local);
         // An empty cell is dry even when the outside sea is above this deck.
         if(depth<0.002f){level=float.NegativeInfinity;return true;}
@@ -528,7 +577,7 @@ public partial class NavalTestWorld : MonoBehaviour
         SetSwimming(WaterContact(supported, out sea));
         if ((swimming || stationLocked) && VelocityField != null) VelocityField.SetValue(player, Vector3.zero);
     }
-    private void UpdateSwimming(bool aboard, float dt)
+    private void UpdateSwimming(bool aboard,float dt,bool acceptInput)
     {
         float sea;
         SetSwimming(WaterContact(aboard, out sea));
@@ -537,14 +586,14 @@ public partial class NavalTestWorld : MonoBehaviour
         Vector3 forward = camera != null ? camera.transform.forward : player.transform.forward;
         forward.y = 0f; forward.Normalize();
         Vector3 right = Vector3.Cross(Vector3.up, forward);
-        float horizontal = (Input.GetKey(KeyCode.D) ? 1f : 0f) - (Input.GetKey(KeyCode.A) ? 1f : 0f);
-        float longitudinal = (Input.GetKey(KeyCode.W) ? 1f : 0f) - (Input.GetKey(KeyCode.S) ? 1f : 0f);
+        float horizontal=acceptInput?((Input.GetKey(KeyCode.D)?1f:0f)-(Input.GetKey(KeyCode.A)?1f:0f)):0f;
+        float longitudinal=acceptInput?((Input.GetKey(KeyCode.W)?1f:0f)-(Input.GetKey(KeyCode.S)?1f:0f)):0f;
         Vector3 direction = Vector3.ClampMagnitude(forward * longitudinal + right * horizontal, 1f);
         // Keep the neck at sea level, including when Space is held: never stand on the water.
-        bool diving = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+        bool diving=acceptInput&&(Input.GetKey(KeyCode.LeftControl)||Input.GetKey(KeyCode.RightControl));
         float target = sea - neckOffset;
         float lift = Mathf.Clamp((target - player.transform.position.y) * 6f, -2f,
-            Input.GetKey(KeyCode.Space) ? 6f : 4f);
+            acceptInput&&Input.GetKey(KeyCode.Space)?6f:4f);
         if (diving) lift = -2.8f;
         // Neutralise accumulated ground gravity while submerged; never disable normal simulation.
         if (VelocityField != null) VelocityField.SetValue(player, Vector3.zero);
@@ -671,6 +720,7 @@ public partial class NavalTestWorld : MonoBehaviour
         DrawStructuredHud();
         DrawCompass();
         if(ConvoyMission)DrawConvoy();
+        else if(BismarckTrial)DrawBismarckTrial();
         GUI.Label(new Rect(Screen.width*.5f-5f,Screen.height*.5f-10f,20f,20f),"+");
         if(Time.time<damageMessageUntil)GUI.Box(new Rect(NavalHudLayout.ContextX(Screen.width,Screen.height,500f),Screen.height-285f,NavalHudLayout.ContextWidth(Screen.width,Screen.height,500f),28f),damageMessage);
     }

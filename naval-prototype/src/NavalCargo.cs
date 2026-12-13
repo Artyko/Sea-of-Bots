@@ -72,7 +72,7 @@ public sealed class NavalCargo : MonoBehaviour {
  if(hostile||player==null||!player.IsAlive()||!player.IsPlayerInputEnabled()||stations.Operating)return;
  float best=2f*2f;foreach(var c in Crates)if(c.Kind!=2){float d=(player.transform.position-hull.Root.TransformPoint(c.Pickup)-Vector3.up*.8f).sqrMagnitude;if(d<best){best=d;near=c;}}
  }
- private void LateUpdate(){if(near==null||!Input.GetKeyDown(KeyCode.J))return;
+ private void LateUpdate(){if(near==null||player==null||!player.IsPlayerInputEnabled()||!Input.GetKeyDown(KeyCode.J))return;
  if(near.Kind==1){if(PlayerBoards==0)PlayerBoards=near.Take(4);return;}
  if(near.Gun<0&&carried==0)carried=near.Take(5);else if(near.Gun>=0&&carried>0)carried-=Deliver(near.Gun,carried);}
  private void OnGUI(){if(near!=null)GUI.Box(new Rect(Screen.width*.5f-230,Screen.height-155,460,30),"J — "+(near.Kind==1?"взять доски":near.Gun<0?(hull.Definition.RifledWeapons?"взять снаряды":"взять ядра"):(hull.Definition.RifledWeapons?"зарядить орудие":"пополнить пушку"))+" | Ящик: "+near.Count+" | Несёшь: "+(near.Kind==1?PlayerBoards:carried));}

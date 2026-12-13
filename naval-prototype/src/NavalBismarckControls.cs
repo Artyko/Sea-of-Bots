@@ -56,7 +56,7 @@ public partial class NavalStations
             bismarckDirectors[i]=new NavalRepairableMechanism(hull,hull.Voxels.GetRange(first,hull.Voxels.Count-first),
                 false,false,"Командно-дальномерный пост "+(i+1),false,false,false);
             first=hull.Voxels.Count;
-            Vector3 dish=new Vector3(0,i==0?NavalBismarckDirectorDeck.Floor(hull.Definition)+.80f:NavalRaisedBridge.Top(hull.Definition)+1.40f,
+            Vector3 dish=new Vector3(0,i==0?NavalBismarckDirectorDeck.RoofTop(hull.Definition)+.17f:NavalRaisedBridge.Top(hull.Definition)+1.40f,
                 i==0?NavalBismarckDirectorDeck.Z:NavalBismarckLayout.BridgeZ);
             bismarckRadarPosts[i]=dish+Vector3.up*.22f;
             ArmoredDecoration(boat,metal,dish,new Vector3(.06f,.34f,.06f),true);

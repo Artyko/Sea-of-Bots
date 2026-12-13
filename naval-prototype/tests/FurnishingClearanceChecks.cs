@@ -12,7 +12,33 @@ class FurnishingClearanceChecks {
  Axis(a.Z,b.Z-a.Z,box.Z-box.Depth*.5f-r,box.Z+box.Depth*.5f+r,ref lo,ref hi);
  }
  static void Main(){try{Run();}catch(Exception e){Console.WriteLine(e.Message);Environment.ExitCode=1;}}
- static void Run(){int routes=0;var profiles=new List<NavalShipDefinition>(NavalShipDefinition.Choices);profiles.AddRange(NavalShipDefinition.SteamChoices);foreach(var ship in profiles){
+ static void CheckBismarck(){
+ var ship=NavalShipDefinition.Battleship;
+ var boxes=NavalFurnishingLayout.Build(ship);
+ int workshop=0,provisions=0;
+ foreach(var box in boxes){
+  if(box.Item=="Workshop shelf")workshop++;
+  if(box.Item=="Provision shelf")provisions++;
+  float inner=Math.Abs(box.X)-box.Width*.5f,outer=Math.Abs(box.X)+box.Width*.5f;
+  Check(outer<=ship.HullHalfWidth(box.Z)+.01f,"Bismarck furnishing stays inside the hull: "+box.Item);
+  if(box.Y<ship.MaintenanceFloor(1)){
+   const float crewRadius=.8f;
+   Check(inner>NavalBismarckLayout.HoldLane+crewRadius/ship.Scale,
+       "Lower fittings leave the service aisle clear: "+box.Item);
+   for(int row=0;row<NavalBismarckLayout.FloodRows;row++){
+    if(!NavalBismarckLayout.WingPassage(row))continue;
+    float gate=(row+.5f-NavalBismarckLayout.FloodRows*.5f)*ship.HullLength/(NavalBismarckLayout.FloodRows*ship.Scale);
+    Check(Math.Abs(box.Z-gate)-box.Depth*.5f>(NavalBismarckLayout.WingDoorWidth*.5f+crewRadius)/ship.Scale,
+        "Workshop furniture leaves access to each wing door: "+box.Item);
+   }
+  }
+  else Check(inner>1.8f+.8f/ship.Scale,"Middle-deck fittings clear the main aisle and stairs: "+box.Item);
+ }
+ Check(workshop>=12&&provisions>=12&&boxes.Count<420,"Both holds have multiple shelves within the decoration budget");
+ Console.WriteLine("PASS: Bismarck workshop and provision shelves clear the aisles and wing gates ("+boxes.Count+" parts).");
+ }
+
+ static void Run(){CheckBismarck();int routes=0;var profiles=new List<NavalShipDefinition>(NavalShipDefinition.Choices);profiles.AddRange(NavalShipDefinition.SteamChoices);foreach(var ship in profiles){
  if(ship.Destroyer)continue; // NovikChecks covers the separate centreline layout with actual work posts.
  var boxes=NavalFurnishingLayout.Build(ship);int cells=0;
  foreach(var box in boxes){

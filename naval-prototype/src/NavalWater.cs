@@ -241,7 +241,7 @@ public class NavalWater : MonoBehaviour
         }
         ClipAdditionalHull(boat);
         var session=NavalTestWorld.Active;
-        if(session!=null&&session.ConvoyMission)
+        if(session!=null&&session.FleetBattle)
         {
             for(int slot=0;slot<NavalPhysicsQueries.HullSlotCount;slot++)
             {

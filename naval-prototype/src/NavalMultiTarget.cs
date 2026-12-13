@@ -2,11 +2,11 @@
 public partial class NavalStations{
  public bool CanEngageAnyShip(int station,Transform preferred){
   if(CanBearOnShip(station,preferred))return true;
-  var world=NavalTestWorld.Active;if(world==null||!world.ConvoyMission||station<1||station>GunCount)return false;
+  var world=NavalTestWorld.Active;if(world==null||!world.FleetBattle||station<1||station>GunCount)return false;
   Vector3 velocity=Vector3.zero;return SelectWeaponTarget(station-1,-1,null,ref velocity)!=null;
  }
  private Transform SelectWeaponTarget(int gun,int heavySlot,Transform fallback,ref Vector3 velocity){
-  var world=NavalTestWorld.Active;if(world==null||!world.ConvoyMission)return fallback;
+  var world=NavalTestWorld.Active;if(world==null||!world.FleetBattle)return fallback;
   float range=heavySlot>=0?CapitalRange:hull.Definition.GunRange,best=float.PositiveInfinity;Transform chosen=null;
   foreach(var candidate in world.ConvoyHulls()){
    if(candidate==null||candidate==hull||candidate.Sunk||candidate.SinkingDanger)continue;

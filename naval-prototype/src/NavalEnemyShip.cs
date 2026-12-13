@@ -151,15 +151,15 @@ public class NavalEnemyShip : MonoBehaviour
     {
         NavalTestWorld world=NavalTestWorld.Active;
         if(world==null||!world.SimulationActive)return;
-        if(world.ConvoyMission&&Hull.Sunk)
+        if(world.FleetBattle&&Hull.Sunk)
         {
             TickConvoyWreck(Mathf.Min(Time.deltaTime,.05f),world);
             return;
         }
         using(NavalPerformance.Measure(NavalPerfArea.FleetTarget))
-        if(world.ConvoyMission)target=world.ConvoyTarget(Boat,Allied);
-        if(target==null&&!world.ConvoyMission)return;
-        Vector3 targetVelocity=world.ConvoyMission?world.FleetVelocity(target):world.ShipVelocity;
+        if(world.FleetBattle)target=world.ConvoyTarget(Boat,Allied);
+        if(target==null&&!world.FleetBattle)return;
+        Vector3 targetVelocity=world.FleetBattle?world.FleetVelocity(target):world.ShipVelocity;
         float dt=Mathf.Min(Time.deltaTime,0.05f);
         float motionDt=NavalMotionClock.Elapsed(Time.deltaTime);
         bool rider=!world.Spectating&&player!=null&&!world.IsBoarding&&world.PlayerSupportedBy(Boat);
@@ -197,7 +197,9 @@ public class NavalEnemyShip : MonoBehaviour
         Vector3 p=Boat.position;
         float bow=ocean.Height(p.x+forward.x*9f,p.z+forward.z*9f),stern=ocean.Height(p.x-forward.x*9f,p.z-forward.z*9f);
         float starboard=ocean.Height(p.x+right.x*5.4f,p.z+right.z*5.4f),port=ocean.Height(p.x-right.x*5.4f,p.z-right.z*5.4f);
-        float pitch=-Mathf.Atan2(bow-stern,18f)*Mathf.Rad2Deg+Mathf.Clamp(Hull.WaterLongitudinalMoment/(BoatDimensions.HalfHoldArea*Hull.VolumeScale)*15f,-15f,15f);
+        float floodTrim=Hull.Definition.Bismarck?NavalBismarckLayout.FloodTrimDegrees(Hull.WaterLongitudinalMoment,Hull.Flood.AttachedFraction):
+            Mathf.Clamp(Hull.WaterLongitudinalMoment/(BoatDimensions.HalfHoldArea*Hull.VolumeScale)*15f,-15f,15f);
+        float pitch=-Mathf.Atan2(bow-stern,18f)*Mathf.Rad2Deg+floodTrim;
         float roll=Hull.Stability.Step(dt,NavalHullStability.Roll(Boat),Mathf.Atan2(starboard-port,10.8f)*Mathf.Rad2Deg);
         float height=(bow+stern+starboard+port)*0.25f-Hull.Stability.Waterline-Hull.SinkDepth;
         verticalSpeed+=((height-p.y)*10f-verticalSpeed*5f)*dt;
@@ -208,7 +210,7 @@ public class NavalEnemyShip : MonoBehaviour
         ram.Velocity=(next-Boat.position)/Mathf.Max(motionDt,0.001f);ram.AngularRate=Mathf.DeltaAngle(Boat.eulerAngles.y,nextRotation.eulerAngles.y)/Mathf.Max(motionDt,0.001f);
         float rigRetention;
         using(NavalPerformance.Measure(NavalPerfArea.FleetContact))
-        if(world.ConvoyMission)
+        if(world.FleetBattle)
         {
             if(world.ResolveFleetContact(ram,Boat.position,Boat.rotation,ref next,ref nextRotation,out rigRetention))
             {helmNavigator.ShipBlocked();rudder*=.7f;heading=nextRotation.eulerAngles.y;}

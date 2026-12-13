@@ -200,7 +200,11 @@ public partial class NavalRepairSailor
         System.Array.Clear(escapeSupport,0,escapeSupport.Length);
         System.Array.Clear(escapeLinks,0,escapeLinks.Length);
         // Search includes nodes behind the sailor, so a cannon/rail pocket can be exited first.
-        if(Mathf.Abs(target.y-feet.y)*hull.WorldScale<.65f&&GridEscape(target))return true;
+        if(Mathf.Abs(target.y-feet.y)*hull.WorldScale<.65f)
+        {
+            if(hull.Definition.Bismarck&&TryNearbyBismarckRejoin(target))return true;
+            if(GridEscape(target))return true;
+        }
         // A transit waypoint can itself be inside a rotated gun/cleat. Rejoin a
         // later same-floor point only through fully supported, capsule-clear links.
         for(int skip=1;skip<Mathf.Min(route.Count,4)&&!NavigationStairs(target);skip++)
@@ -218,6 +222,35 @@ public partial class NavalRepairSailor
             float angle=n*Mathf.PI*.25f;Vector3 retreat=feet+new Vector3(Mathf.Sin(angle),0,Mathf.Cos(angle))*(.9f/hull.WorldScale);
             if(!ClearBody(retreat)||!NavigationWalkClear(feet,retreat))continue;
             route.Insert(0,retreat);recoveryDashUntil=Time.time+.22f;stuck=0;return true;
+        }
+        return false;
+    }
+
+    private bool TryNearbyBismarckRejoin(Vector3 target)
+    {
+        float scale=hull.WorldScale;
+        Vector3 flat=target-feet;
+        flat.y=0f;
+        if(flat.sqrMagnitude*scale*scale<=8f*8f)return false;
+        Vector3 direction=flat.normalized,side=new Vector3(direction.z,0f,-direction.x);
+        // A whole battleship aisle can exceed the local search radius. Use
+        // a reachable point beyond the obstacle and retain the original goal.
+        for(int distance=4;distance<=6;distance+=2)
+        for(int lane=1;lane<=8;lane++)
+        {
+            int offset=((lane+1)/2)*(lane%2==0?1:-1);
+            Vector3 start=new Vector3(feet.x,target.y,feet.z);
+            Vector3 lateral=side*(offset*.85f)/scale,forward=direction*(distance/scale);
+            Vector3 near=start+lateral-direction*(.6f/scale),far=start+lateral+forward;
+            Vector3 rejoin=start+forward;
+            if(!ClearBody(near)||!ClearBody(far)||!ClearBody(rejoin)||
+                !NavigationWalkClear(feet,near)||!NavigationWalkClear(near,far)||!NavigationWalkClear(far,rejoin))continue;
+            route.Insert(0,rejoin);
+            route.Insert(0,far);
+            route.Insert(0,near);
+            stuck=0f;
+            movementWatchdog.Reset();
+            return true;
         }
         return false;
     }

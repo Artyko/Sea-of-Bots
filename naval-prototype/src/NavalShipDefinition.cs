@@ -17,7 +17,7 @@ public sealed class NavalShipDefinition
     public float GunBaseYaw(int gun){return Destroyer?(gun==0?0f:180f):GunSide(gun)*90f;}
     public float GunTraverse {get{return Destroyer?150f:30f;}}
     public Vector3 GunPosition(int gun){return Destroyer?NavalDestroyerLayout.Gun(this,gun):new Vector3(GunSide(gun)*GunMountX,GunMountY,GunZ(this,gun));}
-    public Vector3 GunOperator(int gun){return Bismarck?new Vector3(GunSide(gun)*1.76f,GunDeck,GunZ(this,gun)):Destroyer?GunPosition(gun)+NavalGunStationLayout.Offset(GunBaseYaw(gun))/Scale:new Vector3(GunSide(gun)*(CapitalShip&&GunZ(this,gun)>2.8f?1.20f:GunPostX),GunDeck,GunZ(this,gun));}
+    public Vector3 GunOperator(int gun){return Bismarck?new Vector3(GunSide(gun)*GunPostX,GunDeck,GunZ(this,gun)):Destroyer?GunPosition(gun)+NavalGunStationLayout.Offset(GunBaseYaw(gun))/Scale:new Vector3(GunSide(gun)*(CapitalShip&&GunZ(this,gun)>2.8f?1.20f:GunPostX),GunDeck,GunZ(this,gun));}
     public int HeavyCrewCount {get{return !SteamPowered||Destroyer?0:CapitalShip?CapitalTurretCount:2;}}
     public readonly float Scale,LadderZ,StairWidth,HoldFloor,MaxSailingSpeed,ProjectileSpeed,ProjectilePower,legacyGunMuzzleZ;
     public readonly NavalEra Era;
@@ -65,8 +65,8 @@ public sealed class NavalShipDefinition
     // Raised broadside mounts sit close to the armour belt.  This leaves a
     // genuine two-body passage between each gun and its operator instead of
     // forcing aft-bound crew through the middle gunner's capsule.
-    public float GunMountX {get{return Destroyer?0:SteamPowered?2.05f:DeckCount>2?3f-.75f*FixtureScale:2.25f;}}
-    public float GunPostX {get{return Destroyer?1.8f/Scale:SteamPowered?.92f:DeckCount>2?GunMountX-.9f*FixtureScale:1.35f;}}
+    public float GunMountX {get{return Bismarck?NavalBismarckLayout.SecondaryMountX:Destroyer?0:SteamPowered?2.05f:DeckCount>2?3f-.75f*FixtureScale:2.25f;}}
+    public float GunPostX {get{return Bismarck?NavalBismarckLayout.WeatherGunWalkLane:Destroyer?1.8f/Scale:SteamPowered?.92f:DeckCount>2?GunMountX-.9f*FixtureScale:1.35f;}}
     public float GunMountY {get{return Bismarck?WeatherDeck+.65f/Scale:Destroyer?WeatherDeck+.55f/Scale:RifledWeapons?RimY-.18f:DeckCount>2?AboveDeckY(1f)+GunDeckOffset:1f;}}
     public float BoardingY {get{return System.Math.Max(WeatherDeck,RimAt(LadderZ))+.70f/Scale;}}
     public float HelmDeck {get{return SteamPowered?NavalRaisedBridge.Top(this):WeatherDeck;}}
@@ -110,7 +110,7 @@ public sealed class NavalShipDefinition
     public static readonly NavalShipDefinition[] Choices={Sloop,Brigantine,Galleon};
     public static readonly NavalShipDefinition Dreadnought=new NavalShipDefinition("Dreadnought",6f,8,16,new float[0],true,-.65f,1.1f,.825f-(Brigantine.HoldClearance+1f)/6f,false,3,5.8f,NavalPropulsionKind.Steam,true,65f,true,1.2f,2.15f,capitalShip:true);
     public static readonly NavalShipDefinition Novik=new NavalShipDefinition("Novik",102.4f/12f,3,12,new float[0],true,0f,1.8f/(102.4f/12f),.825f-5.8f/(102.4f/12f),false,2,9f,NavalPropulsionKind.Steam,false,90f,true,.85f,2.15f,destroyer:true);
-    public static readonly NavalShipDefinition Battleship=new NavalShipDefinition("Bismarck",6f,6,28,new float[0],true,-5f,.6f,.825f-5.8f/6f,false,3,7.5f,NavalPropulsionKind.Steam,true,100f,true,1.9f,capitalShip:true,bismarck:true);
+    public static readonly NavalShipDefinition Battleship=new NavalShipDefinition("Bismarck",6f,6,56,new float[0],true,-5f,.6f,.825f-5.8f/6f,false,3,7.5f,NavalPropulsionKind.Steam,true,100f,true,1.9f,capitalShip:true,bismarck:true);
     public static readonly NavalShipDefinition[] SteamChoices={Ironclad,Dreadnought,Novik};
     public static float GunZ(NavalShipDefinition ship,int gun){return ship.Bismarck?NavalBismarckLayout.SecondaryZ(gun):ship.Destroyer?NavalDestroyerLayout.Gun(ship,gun).z:ship.CapitalShip?NavalCapitalLayout.SecondaryZ(gun):ship.SteamPowered?(gun/2==0?-3.2f:gun/2==1?0f:3.0f):ship.GunCount>4?(gun/2==0?-3.8f:gun/2==1?0f:3.8f):GunZ(gun);}
     public static float GunZ(int gun){return gun<2?-1f:3.3f;}
@@ -139,6 +139,6 @@ public sealed class NavalShipDefinition
     public static float StandbyY(NavalShipDefinition ship,int sailor)
     {return ship.Destroyer?ship.HoldFloor:ship.CapitalShip?(sailor<8?ship.HoldFloor:.825f):!ship.SteamPowered?ship.StandbyDeck:(sailor%8<4?ship.HoldFloor:.825f);}
     public static Vector3 StandbyPost(NavalShipDefinition ship,int sailor)
-    {if(ship.Bismarck)return sailor>=2&&sailor<10?NavalBismarckLayout.AirWatch(sailor-2,ship):new Vector3((sailor%2==0?-1f:1f)*1.76f,sailor<17?ship.HoldFloor:.825f,((sailor%14)/2-3)*1.65f);if(ship.Destroyer)return new Vector3(NavalDestroyerCrewLayout.X(sailor)/ship.Scale,ship.HoldFloor,NavalDestroyerCrewLayout.Z(sailor)/ship.Scale);return new Vector3(StandbyX(ship,sailor),StandbyY(ship,sailor),StandbyZ(ship,sailor));}
+    {if(ship.Bismarck)return NavalBismarckLayout.Standby(sailor,ship);if(ship.Destroyer)return new Vector3(NavalDestroyerCrewLayout.X(sailor)/ship.Scale,ship.HoldFloor,NavalDestroyerCrewLayout.Z(sailor)/ship.Scale);return new Vector3(StandbyX(ship,sailor),StandbyY(ship,sailor),StandbyZ(ship,sailor));}
     public static float HelmZ(NavalShipDefinition ship){return ship.Bismarck?NavalBismarckLayout.BridgeZ:ship.Destroyer?33f/ship.Scale:ship.CapitalShip?NavalCapitalLayout.BridgeZ:ship.SteamPowered?NavalConningTowerLayout.CenterZ:ship.MastZ.Length>1?-5.45f:-4.8f;}
 }

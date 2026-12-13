@@ -17,22 +17,7 @@ public static class NavalFurnishingLayout
   var boxes=new List<NavalFurnishingBox>();float s=ship.Scale;
   if(ship.Bismarck)
   {
-   for(int deck=0;deck<2;deck++)
-   for(int side=-1;side<=1;side+=2)
-   foreach(float metres in new[]{-83f,-69f,-33f,-11f,14f,38f,68f,88f})
-   {
-    float z=metres/s,floor=ship.MaintenanceFloor(deck),x=side*(ship.HullHalfWidth(z)-.19f);
-    Box(boxes,deck==0?"Pump connection cabinet":"Crew locker",deck==0?2:1,x,floor+.82f/s,z,.55f,1.64f,1.8f,s);
-    Box(boxes,"Panel inset",2,x-side*.30f/s,floor+1.12f/s,z,.08f,.52f,1.36f,s);
-    Box(boxes,"Locker latch",5,x-side*.355f/s,floor+.78f/s,z+.22f/s,.10f,.14f,.22f,s);
-    Box(boxes,"Recessed lamp housing",2,x+side*.24f/s,floor+2.55f/s,z,.44f,.24f,.72f,s);
-    Box(boxes,"Lamp diffuser",5,x+side*.20f/s,floor+2.42f/s,z,.29f,.08f,.63f,s);
-    if(deck==0)
-    {
-     Box(boxes,"Service line",3,x+side*.25f/s,floor+2.08f/s,z-.7f/s,.14f,.14f,2.4f,s);
-     Box(boxes,"Service flange",2,x+side*.25f/s,floor+2.08f/s,z,.27f,.27f,.15f,s);
-    }
-   }
+   BuildBismarck(boxes,ship);
    return boxes;
   }
   // The large robot capsule and the steam stores need an uncluttered interior.
@@ -82,6 +67,89 @@ public static class NavalFurnishingLayout
   }
   return boxes;
  }
+
+ private static void BuildBismarck(List<NavalFurnishingBox> boxes,NavalShipDefinition ship)
+ {
+  float scale=ship.Scale,hold=ship.HoldFloor,middle=ship.MaintenanceFloor(1);
+  for(int side=-1;side<=1;side+=2)
+  {
+   // Lower fittings are mounted on the inboard face of the armored
+   // longitudinal bulkhead, away from the torpedo-defense gate openings.
+   float bulkhead=(NavalBismarckLayout.InnerSide-.10f/scale)*scale;
+   foreach(float z in new[]{-55f,-22f,4.5f,26f,53f,72f})
+   {
+    if(z==-55f||z==4.5f||z==53f)
+     BismarckShelf(boxes,side,hold,bulkhead,z,scale,true);
+    else
+    {
+     Fitting(boxes,"Service cabinet",2,side,hold,bulkhead,z,.32f,.92f,.62f,1.84f,1.20f,scale);
+     Fitting(boxes,"Cabinet door inset",1,side,hold,bulkhead,z,.64f,1.02f,.06f,1.50f,.99f,scale);
+     Fitting(boxes,"Cabinet latch",3,side,hold,bulkhead,z+.30f,.69f,.98f,.09f,.18f,.18f,scale);
+     Fitting(boxes,"Service line",3,side,hold,bulkhead,z, .08f,2.06f,.18f,.14f,2.40f,scale);
+     Fitting(boxes,"Service flange",2,side,hold,bulkhead,z-.70f,.10f,2.06f,.23f,.27f,.16f,scale);
+    }
+    BismarckLamp(boxes,side,hold,bulkhead,z,scale);
+   }
+
+   // Shallow provision shelves, lockers and fold-down bunks run along the
+   // upper hold's shell. The centre, stair wells and cargo stations stay open.
+   foreach(float z in new[]{-96f,-81f,-62f,-23f,6f,37f,59f,91f})
+   {
+    float wall=NavalBismarckLayout.InsideShellX(z/scale)*scale;
+    if(z==-81f||z==-23f||z==37f||z==91f)
+     BismarckShelf(boxes,side,middle,wall,z,scale,false);
+    else if(z==-96f||z==59f)
+    {
+     Fitting(boxes,"Folded steel berth",2,side,middle,wall,z,.23f,.91f,.46f,.18f,2.10f,scale);
+     Fitting(boxes,"Berth mattress",4,side,middle,wall,z,.23f,1.08f,.42f,.17f,1.98f,scale);
+     Fitting(boxes,"Folded blanket",1,side,middle,wall,z+.25f,.24f,1.22f,.33f,.14f,1.37f,scale);
+     Fitting(boxes,"Berth pillow",4,side,middle,wall,z-.72f,.22f,1.22f,.43f,.15f,.44f,scale);
+     Fitting(boxes,"Berth mounting rail",2,side,middle,wall,z,.02f,1.33f,.18f,1.10f,2.18f,scale);
+    }
+    else
+    {
+     for(int locker=-1;locker<=1;locker+=2)
+     {
+      float slot=z+locker*.53f;
+      Fitting(boxes,"Crew locker",2,side,middle,wall,slot,.25f,.91f,.50f,1.82f,1.03f,scale);
+      Fitting(boxes,"Locker door panel",1,side,middle,wall,slot,.51f,1.04f,.05f,1.45f,.86f,scale);
+      Fitting(boxes,"Locker latch",3,side,middle,wall,slot+.24f,.55f,.96f,.08f,.14f,.14f,scale);
+     }
+    }
+    BismarckLamp(boxes,side,middle,wall,z,scale);
+   }
+  }
+ }
+
+ private static void BismarckShelf(List<NavalFurnishingBox> boxes,int side,float floor,float wall,float z,float scale,bool workshop)
+ {
+  Fitting(boxes,"Shelf backing",2,side,floor,wall,z,.01f,1.25f,.20f,2.08f,2.35f,scale);
+  foreach(float height in new[]{.60f,1.23f,1.86f})
+  {
+   Fitting(boxes,workshop?"Workshop shelf":"Provision shelf",workshop?2:1,side,floor,wall,z,.28f,height,.56f,.09f,2.30f,scale);
+   Fitting(boxes,"Shelf retaining rail",2,side,floor,wall,z,.55f,height+.14f,.05f,.05f,2.30f,scale);
+   for(int end=-1;end<=1;end+=2)
+    Fitting(boxes,"Shelf bracket",2,side,floor,wall,z+end*.96f,.21f,height-.12f,.36f,.20f,.08f,scale);
+  }
+  Fitting(boxes,workshop?"Tool case":"Tin of provisions",workshop?3:2,side,floor,wall,z-.63f,.27f,.81f,.42f,.33f,.78f,scale);
+  Fitting(boxes,workshop?"Tool case handle":"Provision tin lid",workshop?2:1,side,floor,wall,z-.63f,.27f,1.00f,.16f,.08f,.42f,scale);
+  Fitting(boxes,workshop?"Oil can":"Stack of enamel dishes",workshop?1:4,side,floor,wall,z+.54f,.27f,1.39f,.39f,.26f,.58f,scale);
+  Fitting(boxes,workshop?"Oil can cap":"Rolled linen",workshop?2:4,side,floor,wall,z+.54f,.18f,workshop?1.56f:2.08f,
+      workshop?.12f:.31f,workshop?.09f:.35f,workshop?.16f:.55f,scale);
+ }
+
+ private static void BismarckLamp(List<NavalFurnishingBox> boxes,int side,float floor,float wall,float z,float scale)
+ {
+  Fitting(boxes,"Bulkhead lamp housing",2,side,floor,wall,z,.09f,2.57f,.23f,.28f,.61f,scale);
+  Fitting(boxes,"Bulkhead lamp diffuser",5,side,floor,wall,z,.22f,2.56f,.08f,.17f,.49f,scale);
+ }
+
+ private static void Fitting(List<NavalFurnishingBox> boxes,string item,int palette,int side,float floor,float wall,float z,
+     float inset,float height,float width,float heightSize,float depth,float scale)
+ {
+  Box(boxes,item,palette,side*(wall-inset)/scale,floor+height/scale,z/scale,width,heightSize,depth,scale);
+ }
+
  private static void Lantern(List<NavalFurnishingBox> boxes,int side,float floor,float z,float y,float scale)
  {
   Wall(boxes,"Lantern back",2,side,floor,z,y,.10f,.55f,.32f,scale);

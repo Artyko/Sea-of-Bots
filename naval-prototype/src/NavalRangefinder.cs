@@ -41,13 +41,13 @@ public partial class NavalStations
    rangeReview=Time.time+2f;Transform selected=null;float best=Mathf.Cos(25f*Mathf.Deg2Rad);
    foreach(var other in world.ConvoyHulls()){
     if(other==hull||other.Sunk||other.SimulationRetired)continue;
-    if(world.ConvoyMission&&other.Definition.Destroyer==hull.Definition.Destroyer)continue;
-    if(!world.ConvoyMission&&other.Root!=world.EnemyBoat)continue;
+    if(world.FleetBattle&&other.Definition.Destroyer==hull.Definition.Destroyer)continue;
+    if(!world.FleetBattle&&other.Root!=world.EnemyBoat)continue;
     Vector3 delta=other.Root.position-muzzle;float score=Vector3.Dot(Vector3.ProjectOnPlane(barrel.forward,Vector3.up).normalized,Vector3.ProjectOnPlane(delta,Vector3.up).normalized);
     if(score>best){best=score;selected=other.Root;}
    }
    // Ordinary duels are not enumerated by ConvoyHulls.
-   if(!world.ConvoyMission&&world.EnemyBoat!=null){Vector3 d=world.EnemyBoat.position-muzzle;if(Vector3.Angle(Vector3.ProjectOnPlane(barrel.forward,Vector3.up),Vector3.ProjectOnPlane(d,Vector3.up))<25f)selected=world.EnemyBoat;}
+   if(!world.FleetBattle&&world.EnemyBoat!=null){Vector3 d=world.EnemyBoat.position-muzzle;if(Vector3.Angle(Vector3.ProjectOnPlane(barrel.forward,Vector3.up),Vector3.ProjectOnPlane(d,Vector3.up))<25f)selected=world.EnemyBoat;}
    rangeRadar=hull.Definition.Bismarck&&BismarckRadarContact(selected);
    rangeTarget=optical||rangeRadar?selected:null;
    if(rangeTarget!=null){float actual=Vector3.ProjectOnPlane(selected.position-muzzle,Vector3.up).magnitude;rangeError=Mathf.Max(10f,actual*(rangeRadar?.012f:.02f));rangeReading=Mathf.Round((actual+Random.Range(-rangeError,rangeError))/10f)*10f;}

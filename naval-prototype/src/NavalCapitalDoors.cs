@@ -62,11 +62,15 @@ public partial class NavalStations
         int count;
         while(true){count=Physics.OverlapBoxNonAlloc(centre,half,hatchContacts,rotation,~0,QueryTriggerInteraction.Ignore);if(count<hatchContacts.Length)break;System.Array.Resize(ref hatchContacts,hatchContacts.Length*2);}
         bool clear=true;for(int i=0;i<count;i++)if(hatchContacts[i] is CharacterController){var actor=hatchContacts[i].GetComponentInParent<Character>();if(actor!=null&&actor.IsAlive()){
+            if(actor==player&&slot==playerCapitalSlot)continue;
             var operatorWorker=actor.GetComponent<NavalRepairSailor>();
             if(mount.AccessRequested&&operatorWorker!=null&&operatorWorker.CapitalReserved&&operatorWorker.AssignedCapitalSlot==slot)continue;
             clear=false;break;}}
         System.Array.Clear(hatchContacts,0,count);return clear;
     }
+    internal static bool CapitalAccessMayTraverse(bool crewRequested,bool playerNear,bool playerOperating)
+    {return crewRequested&&!playerNear&&!playerOperating;}
+
     private void TickCapitalDoors(float dt)
     {
         bool changed=false;
@@ -81,20 +85,24 @@ public partial class NavalStations
                     bool ground=actor==player&&(boat.TransformVector(ship-approach)).sqrMagnitude<3f*3f;
                     bool passage=depth>-.17f&&depth<.30f&&Mathf.Abs(lateral)<.32f&&local.y>-.10f&&local.y<.9f;
                     bool visiting=actor==player&&Mathf.Abs(local.x)<.36f&&Mathf.Abs(local.z)<.33f&&local.y>-.10f&&local.y<.94f;
-                    // A passing crew member must not recall a combat-ready turret
-                    // to its access bearing. Its assigned operator requests exit explicitly.
+                    if(actor==player)
+                    {
+                        if(ground||passage||visiting)t.PlayerDoorUntil=Time.time+.5f;
+                        if(passage||visiting)t.PlayerHatchUntil=Time.time+.5f;
+                        continue;
+                    }
                     if(t.Ready&&actor!=player&&!t.AccessRequested)continue;
-                    if((ground&&!t.Ready&&slot!=playerCapitalSlot)||passage||visiting){t.AutoDoorUntil=Time.time+.5f;break;}
+                    if(passage)t.AutoDoorUntil=Time.time+.5f;
                 }
             }
-            bool wanted=hull.Sunk||t.AccessRequested||Time.time<t.AutoDoorUntil;
+            bool playerOperating=slot==playerCapitalSlot,playerNear=Time.time<t.PlayerDoorUntil;
+            bool crewAccess=hull.Sunk||t.AccessRequested;
+            bool wanted=!playerOperating&&(crewAccess||playerNear||Time.time<t.AutoDoorUntil);
             bool home=Mathf.Abs(Mathf.DeltaAngle(t.Yaw,NavalCapitalLayout.BaseYaw(hull.Definition,slot)))<.3f;
-            if(wanted&&!home){
-                t.DoorAngle=Mathf.MoveTowards(t.DoorAngle,0,240f*dt);
-
-            }else t.DoorAngle=Mathf.MoveTowards(t.DoorAngle,wanted?180f:0f,240f*dt);
+            bool dock=CapitalAccessMayTraverse(crewAccess,playerNear,playerOperating);
+            t.DoorAngle=Mathf.MoveTowards(t.DoorAngle,wanted&&(home||Time.time<t.PlayerHatchUntil)?180f:0f,240f*dt);
             if(t.DoorAngle!=oldDoor&&!CapitalDoorPoseClear(t,t.DoorAngle,slot))t.DoorAngle=oldDoor;
-            if(wanted&&!home&&t.DoorAngle<=.1f&&oldDoor<=.1f){
+            if(dock&&!home&&t.DoorAngle<=.1f&&oldDoor<=.1f){
 
                 // Retract elevation before returning to the access bearing.
                 float nextPitch=Mathf.MoveTowards(t.Pitch,NavalTurretAccessLayout.MaximumPitch,6f*dt);

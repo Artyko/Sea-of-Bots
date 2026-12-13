@@ -6,6 +6,7 @@ public sealed class NavalRepairableMechanism
 {
     private readonly NavalHull hull;
     private readonly List<NavalHullVoxel> cells;
+    private readonly List<NavalHullVoxel> functionalCells;
     private readonly NavalMechanismDamage state=new NavalMechanismDamage();
     private int revision=-1,damaged;
     public readonly bool IsPump,IsCannon,IsSteamMain,IsMainBattery;
@@ -25,10 +26,11 @@ public sealed class NavalRepairableMechanism
     public bool RestoringCannon {get;private set;}
     public bool RepairUsed {get{return IsCannon&&cannonRepair.Used;}}
     public float RepairSeconds {get{return IsCannon?NavalCannonRepairBudget.Duration:4f;}}
-    public NavalRepairableMechanism(NavalHull owner,IEnumerable<NavalHullVoxel> members,bool pump,bool cannon=false,string name=null,bool steamMain=false,bool mainBattery=false,bool fieldRepair=true)
+    public NavalRepairableMechanism(NavalHull owner,IEnumerable<NavalHullVoxel> members,bool pump,bool cannon=false,string name=null,bool steamMain=false,bool mainBattery=false,bool fieldRepair=true,List<NavalHullVoxel> functionalMembers=null)
     {
         fieldRepairable=fieldRepair;
         hull=owner;IsPump=pump;IsCannon=cannon;IsSteamMain=steamMain;IsMainBattery=mainBattery;customName=name;cells=new List<NavalHullVoxel>(members);
+        functionalCells=functionalMembers??cells;
         foreach(NavalHullVoxel cell in cells)
         {
             cell.RepairableEquipment=true;cell.RepairMechanism=this;
@@ -39,13 +41,13 @@ public sealed class NavalRepairableMechanism
     private void Refresh()
     {
         if(revision==hull.Revision)return;revision=hull.Revision;damaged=0;
-        foreach(NavalHullVoxel cell in cells)if(cell==null||cell.Missing||cell.Detached)damaged++;
-        state.Observe(cells.Count,damaged);
+        foreach(NavalHullVoxel cell in functionalCells)if(cell==null||cell.Missing||cell.Detached)damaged++;
+        state.Observe(functionalCells.Count,damaged);
     }
     public bool CanRepair {get{Refresh();return fieldRepairable&&cells.Count>0&&(IsCannon?!cannonRepair.Used:!state.Destroyed);}}
     public bool NeedsRepair {get{Refresh();return damaged>0&&CanRepair;}}
     public bool Destroyed {get{Refresh();return IsCannon?damaged>0&&cannonRepair.Used:state.Destroyed;}}
-    public bool Functional {get{Refresh();return cells.Count>0&&damaged==0&&(IsCannon||!state.Destroyed);}}
+    public bool Functional {get{Refresh();return functionalCells.Count>0&&damaged==0&&(IsCannon||!state.Destroyed);}}
     public string Name {get{return customName??(IsCannon?"Пушка":IsPump?"Помпа":"Штурвал");}}
     public bool CompleteCannonRepair(NavalStructure structure,float seconds)
     {

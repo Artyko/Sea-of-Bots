@@ -10,6 +10,11 @@ public partial class NavalStations
         return boat.TransformPoint(NavalCapitalLayout.ServicePoint(hull.Definition, slot));
     }
 
+    private void EnsureArtillerySight()
+    {
+        if(GetComponent<NavalCapitalSight>()==null)gameObject.AddComponent<NavalCapitalSight>().Stations=this;
+    }
+
     private bool HandleCapitalInput(float dt, float feetOffset, bool unavailable)
     {
         nearbyCapitalSlot = -1;
@@ -35,7 +40,9 @@ public partial class NavalStations
             if (nearbyCapitalSlot < 0 || !Input.GetKeyDown(KeyCode.E)) return false;
             playerCapitalSlot = nearbyCapitalSlot;
             capitalTurrets[playerCapitalSlot].SecondShot = 0;
-            if(GetComponent<NavalCapitalSight>()==null)gameObject.AddComponent<NavalCapitalSight>().Stations=this;
+            EnsureArtillerySight();
+            capitalTurrets[playerCapitalSlot].PlayerDoorUntil=0f;
+            capitalTurrets[playerCapitalSlot].PlayerHatchUntil=0f;
             capitalTurrets[playerCapitalSlot].AutoDoorUntil=0f;
             capitalTurrets[playerCapitalSlot].AccessRequested=false;
             return true;
@@ -48,7 +55,7 @@ public partial class NavalStations
         }
         var mount = capitalTurrets[selected];
         mount.Reload = Mathf.Max(0, mount.Reload - dt * (SteamPlant != null ? SteamPlant.AuxiliaryFactor : 1f));
-        if (mount.AccessRequested || mount.DoorAngle > .1f) return true;
+        if (mount.DoorAngle > .1f) return true;
         float turn = (Input.GetKey(KeyCode.D) ? 1 : 0) - (Input.GetKey(KeyCode.A) ? 1 : 0);
         float elevate = (Input.GetKey(KeyCode.W) ? 1 : 0) - (Input.GetKey(KeyCode.S) ? 1 : 0);
         float mouseYaw=Mathf.Clamp(Input.GetAxis("Mouse X")*1.5f,-8f*dt,8f*dt);
@@ -77,13 +84,19 @@ public partial class NavalStations
         return true;
     }
 
-    internal bool CapitalSight(out Vector3 position,out Quaternion rotation)
+    internal FirstPersonMover ArtilleryOperator {get{return player;}}
+    internal bool ArtillerySight(out Vector3 position,out Quaternion rotation)
     {
         position=Vector3.zero;rotation=Quaternion.identity;
-        if(playerCapitalSlot<0||player==null||!player.IsAlive())return false;
-        var barrel=capitalTurrets[playerCapitalSlot].Barrels;
-        position=barrel.TransformPoint(new Vector3(0,0,CapitalMuzzleZ)) +barrel.up*.35f;
-        rotation=Quaternion.LookRotation(barrel.forward,boat.up);return true;
+        if(EnemyControlled||player==null||!player.IsAlive()||hull.Sunk)return false;
+        bool capital=playerCapitalSlot>=0;
+        if(!capital&&(active<=0||active>GunCount))return false;
+        var barrel=capital?capitalTurrets[playerCapitalSlot].Barrels:barrels[active-1];
+        float localMuzzle=capital?CapitalMuzzleZ:hull.Definition.GunMuzzleZ;
+        Vector3 muzzle=barrel.TransformPoint(new Vector3(0f,0f,localMuzzle));
+        float back=Mathf.Min(capital?3.2f:1.55f,Vector3.Distance(muzzle,barrel.position)*.36f);
+        position=muzzle-barrel.forward*back+barrel.up*(capital?.76f:.38f);
+        rotation=Quaternion.LookRotation(muzzle+barrel.forward*540f-position,barrel.up);return true;
     }
     private bool DrawCapitalControls()
     {
@@ -97,7 +110,6 @@ public partial class NavalStations
             GUI.color=new Color(.48f,.65f,.67f,.85f);GUI.DrawTexture(new Rect(bar.x,bar.y,bar.width*(1f-Mathf.Clamp01(left/CapitalReload)),bar.height),Texture2D.whiteTexture);GUI.color=saved;
             GUI.Label(new Rect(bar.x,bar.y-20,260,20),left>0?"Перезарядка ГК: "+left.ToString("F1")+" с":"ГК готов к залпу");
         }
-        if(playerCapitalSlot>=0)GUI.Label(new Rect(Screen.width*.5f-6,Screen.height*.5f-12,20,24),"+");
         GUI.Box(new Rect(Screen.width*.5f-245,Screen.height-100,490,26),hint);
         return true;
     }

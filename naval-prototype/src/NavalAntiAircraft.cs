@@ -262,6 +262,7 @@ public sealed class NavalAntiAircraft : MonoBehaviour
     }
     private void RestoreOperator(){foreach(var item in hiddenPlayer)if(item.Key!=null)item.Key.forceRenderingOff=item.Value;hiddenPlayer.Clear();}
     private Camera sightCamera;
+    private Transform sightCameraParent;
     private Vector3 savedCameraPosition;
     private Quaternion savedCameraRotation;
     private float savedNearClip;
@@ -270,14 +271,15 @@ public sealed class NavalAntiAircraft : MonoBehaviour
     {
         ReviewSupport();
         if(PlayerOperating&&mounts[playerMount].Detached)playerMount=-1;
-        if(!PlayerOperating){RestoreSightCamera();return;}
-        HideOperator();
         var world=NavalTestWorld.Active;
+        if(!PlayerOperating||world!=null&&world.PhotoModeActive){RestoreSightCamera();return;}
+        HideOperator();
         Camera camera=world!=null?world.ViewCamera:null;
         if(camera==null)return;
         if(sightCamera!=camera)
         {
             RestoreSightCamera();sightCamera=camera;
+            sightCameraParent=camera.transform.parent;
             savedCameraPosition=camera.transform.localPosition;
             savedCameraRotation=camera.transform.localRotation;
             savedNearClip=camera.nearClipPlane;
@@ -292,10 +294,14 @@ public sealed class NavalAntiAircraft : MonoBehaviour
     {
         RestoreOperator();
         if(sightCamera==null)return;
-        sightCamera.transform.localPosition=savedCameraPosition;
-        sightCamera.transform.localRotation=savedCameraRotation;
+        if(sightCamera.transform.parent==sightCameraParent)
+        {
+            sightCamera.transform.localPosition=savedCameraPosition;
+            sightCamera.transform.localRotation=savedCameraRotation;
+        }
         sightCamera.nearClipPlane=savedNearClip;
         sightCamera=null;
+        sightCameraParent=null;
     }
     private void OnDisable(){RestoreSightCamera();}
     private void OnDestroy(){RestoreSightCamera();}

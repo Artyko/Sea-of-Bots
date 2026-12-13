@@ -38,7 +38,8 @@ public static class NavalArmorMath
     {return Math.Max(0f,penetrationPower)*ObliquityFactor(impactCosine);}
     public static bool Ricochets(bool armored,float impactCosine,float angledPower)
     {return armored&&Math.Abs(impactCosine)<RicochetCosine&&angledPower<BreakWear*1.35f;}
-    public static float RicochetWear(float angledPower){return Math.Max(.08f,angledPower*.30f);}
+    public static float RicochetWear(float angledPower,float currentWear)
+    {return Math.Min(Math.Max(.08f,angledPower*.30f),Math.Max(0f,BreakWear-.01f-currentWear));}
     public static float RemainingResistance(float wear,NavalPenetrationMaterial material)
     {return material==NavalPenetrationMaterial.Armor?Math.Max(0f,BreakWear-Math.Max(0f,wear)):Resistance(material);}
     public static float ResidualAfterWear(float angledPower,float wear,NavalPenetrationMaterial material)
@@ -84,8 +85,6 @@ public static class NavalArmorMath
         float materialLoss=material==NavalPenetrationMaterial.Armor?.82f:material==NavalPenetrationMaterial.Machinery?.75f:material==NavalPenetrationMaterial.Iron?.78f:.90f;
         return Math.Max(.38f,Math.Min(.92f,(.42f+retained*.50f)*materialLoss));
     }
-    public static float MechanismArmorPower(float armorPower,bool mainBattery)
-    {return Math.Max(0f,armorPower)*(mainBattery?1.35f:1f);}
     public static float InternalBlastPower(float basePower,float residualPower)
     {
         basePower=Math.Max(0f,basePower);residualPower=Math.Max(0f,residualPower);

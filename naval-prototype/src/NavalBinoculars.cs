@@ -4,9 +4,9 @@ public partial class NavalTestWorld {
  private void RestoreBinocularBody(){foreach(var pair in binocularHidden)if(pair.Key!=null)pair.Key.shadowCastingMode=pair.Value;binocularHidden.Clear();}
  private Texture2D binocularMask;
  private Camera binocularCamera;private float binocularFov;private bool binocularHeld;
- private void UpdateBinoculars(){
+ private void UpdateBinoculars(bool acceptInput=true){
   Camera view=ViewCamera;
-  bool held=!Spectating&&(stations==null||!stations.AtHelm)&&player!=null&&player.IsAlive()&&Input.GetMouseButton(1);
+  bool held=acceptInput&&!Spectating&&(stations==null||!stations.AtHelm)&&player!=null&&player.IsAlive()&&Input.GetMouseButton(1);
   if(binocularHeld&&(!held||view!=binocularCamera)){
    if(binocularCamera!=null)binocularCamera.fieldOfView=binocularFov;binocularHeld=false;RestoreBinocularBody();
   }
